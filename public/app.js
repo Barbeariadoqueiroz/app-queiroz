@@ -1,6 +1,6 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=6";
-import { initAgenda } from "/agenda.js?v=2";
+import { initAgenda } from "/agenda.js?v=3";
 import { initCliente } from "/cliente.js?v=2";
 import { initDonoExtras } from "/dono-extras.js?v=1";
 import { initBarbeiro } from "/barbeiro.js?v=1";
@@ -96,7 +96,7 @@ const BB = initBarbeiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(.
 const AG = initAgenda({
   sellPage: (...a) => BB.sellPage(...a), sellSheet: (b) => BB.sellSheet(b), commissionPage: (...a) => BB.commissionPage(...a),
   api, esc, brl, toast, wa, maskPhone, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s),
-  $app, me: () => ME?.user || {}, plans: () => CONFIG.plans,
+  $app, me: () => ME?.user || {}, plans: () => CONFIG.plans, accessSheet: (r, n) => accessSheet(r, n),
 });
 
 const CL_UI = { api, esc, brl, toast, wa, shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
@@ -583,6 +583,20 @@ function openSheet(title, html) {
 }
 function closeSheet() { $sheet.innerHTML = ""; }
 
+/** Link de acesso: copiar (para quem não tem WhatsApp ou para teste) ou mandar no WhatsApp. */
+function accessSheet(r, name) {
+  const sh = openSheet("Link de acesso", `<p style="margin-top:0">Link de ${esc(name.split(" ")[0])} para criar o código de 4 números. Vale por 7 dias.</p>
+    <input id="lk" readonly value="${esc(r.link)}" style="width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;font-size:14px;background:var(--surface);color:var(--ink)">
+    <div class="stack" style="margin-top:12px"><button class="btn block" id="cp">Copiar link</button>
+    <a class="btn ghost block" target="_blank" rel="noopener" href="${esc(r.whatsapp)}">Mandar no WhatsApp</a></div>
+    <p class="note">Teste no mesmo celular: copie, toque em Sair, cole o link na barra do navegador e crie o código. Para voltar ao painel, saia e entre com o seu celular.</p>`);
+  sh.querySelector("#cp").onclick = async () => {
+    const i = sh.querySelector("#lk");
+    try { await navigator.clipboard.writeText(r.link); } catch { i.select(); document.execCommand("copy"); }
+    toast("Link copiado.");
+  };
+}
+
 async function refreshOwner() { await loadOwner(); drawOwner(); }
 
 function clientSheet(c) {
@@ -659,7 +673,7 @@ function clientSheet(c) {
   DD.clientFiado(c, sh.querySelector("#cfi"), async () => { await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); });
 
   sh.querySelector("[data-act=access]").onclick = async () => {
-    try { const r = await api("POST", `/admin/clients/${c.id}/access`); window.open(r.whatsapp, "_blank", "noopener"); }
+    try { const r = await api("POST", `/admin/clients/${c.id}/access`); accessSheet(r, c.name); }
     catch (err) { toast(err.message); }
   };
   const cfb = sh.querySelector("#cardFailed");

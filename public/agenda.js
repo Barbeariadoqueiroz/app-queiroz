@@ -492,9 +492,8 @@ function barberSheet(b, after) {
   if (f.phone) f.phone.oninput = () => (f.phone.value = U.maskPhone(f.phone.value));
   const acc = sh.querySelector("#acc");
   if (acc) acc.onclick = async () => {
-    const w = window.open("", "_blank");
-    try { const r = await U.api("POST", `/admin/team/${b.id}/access`); if (w) w.location = r.whatsapp; else location.href = r.whatsapp; }
-    catch (e) { if (w) w.close(); U.toast(e.message); }
+    try { const r = await U.api("POST", `/admin/team/${b.id}/access`); U.accessSheet(r, b.name); }
+    catch (e) { U.toast(e.message); }
   };
   f.onsubmit = async (e) => {
     e.preventDefault();
