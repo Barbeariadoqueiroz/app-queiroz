@@ -2,6 +2,7 @@
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=5";
 import { initAgenda } from "/agenda.js?v=1";
 import { initCliente } from "/cliente.js?v=1";
+import { initDonoExtras } from "/dono-extras.js?v=1";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -94,8 +95,9 @@ const AG = initAgenda({
   $app, me: () => ME?.user || {}, plans: () => CONFIG.plans,
 });
 
-const CL_UI = { api, esc, brl, toast, wa, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
+const CL_UI = { api, esc, brl, toast, wa, shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
 const CL = initCliente(CL_UI);
+const DX = initDonoExtras({ api, esc, brl, toast, wa, chip: (s) => chip(s), plans: () => CONFIG.plans });
 
 // ---------- roteamento ----------
 async function render() {
@@ -112,6 +114,7 @@ async function render() {
     if (me.user.role === "barbeiro") { if (!p.startsWith("/barbeiro")) history.replaceState({}, "", "/barbeiro"); return AG.renderBarber(me); }
     if (!p.startsWith("/app")) history.replaceState({}, "", "/app");
     if (me.needsBirthDate) return renderBirth(me.user);
+    if (me.needsTerms) return CL.termsGate(me, () => render());
     return renderClient(me);
   } catch (e) {
     $app.innerHTML = `<div class="wrap"><div class="alert red">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Tentar de novo</button></div>`;
@@ -269,18 +272,21 @@ async function renderAccess(token) {
         <label>Código (4 números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
         <label>Repita o código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
         ${info.needsBirthDate ? BIRTH_FIELD : ""}
+        ${info.termsVersion ? `<label class="check" style="color:var(--head-soft)"><input type="checkbox" name="terms"> <span>Li e aceito os <a href="#" id="seeterms">Termos de Uso e a Política de Privacidade</a></span></label>` : ""}
         <button class="btn block" type="submit">Salvar e entrar</button>
       </form></section>`;
     const f = document.getElementById("f");
     if (f.phone) f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
     if (f.birth) f.birth.addEventListener("input", (e) => (e.target.value = maskDate(e.target.value)));
+    const st = document.getElementById("seeterms"); if (st) st.onclick = (e) => { e.preventDefault(); CL.showTermsSheet(); };
     f.onsubmit = async (e) => {
       e.preventDefault();
       if (!/^\d{4}$/.test(f.pin.value)) return draw("O código precisa ter 4 números.");
       if (f.pin.value !== f.pin2.value) return draw("Os dois códigos não são iguais.");
       if (f.birth && !/^\d{2}\/\d{2}\/\d{4}$/.test(f.birth.value)) return draw("Informe a data de nascimento (dd/mm/aaaa).");
+      if (f.terms && !f.terms.checked) return draw("Para usar o app, aceite os Termos de Uso e a Política de Privacidade.");
       try {
-        const r = await api("POST", `/access/${encodeURIComponent(token)}`, { pin: f.pin.value, name: f.name?.value, phone: f.phone?.value, birthDate: f.birth?.value });
+        const r = await api("POST", `/access/${encodeURIComponent(token)}`, { pin: f.pin.value, name: f.name?.value, phone: f.phone?.value, birthDate: f.birth?.value, acceptTerms: !!f.terms?.checked });
         toast("Pronto! Guarde seu código.");
         if (r.recoveryCodes) return showRecoveryCodes(r.recoveryCodes, () => go("/painel", true));
         go(homeFor(r.role), true);
@@ -304,8 +310,9 @@ function renderClient(me) {
     }
     const isCard = u.method === "cartao";
     const red = ["atrasado", "pausado"].includes(s.state);
-    const payBtn = s.payCycle
-      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(u.price)} (${esc(s.payCycleLabel)})</button>
+    const deps = me.dependents || [];
+    const payBtn = me.payTotal
+      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(me.payTotal)}${s.payCycle ? ` (${esc(s.payCycleLabel)})` : ""}</button>${me.payTotal !== (s.payCycle ? u.price : 0) ? `<p class="note">Inclui a mensalidade dos seus dependentes.</p>` : ""}
          <p class="note">Abre o pagamento seguro da InfinitePay (Pix ou cartão). A confirmação chega sozinha no app.</p>`
       : "";
     return `<div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
@@ -316,6 +323,7 @@ function renderClient(me) {
       <div class="row"><span>Forma de pagamento</span><span>${isCard ? "Cartão (automático)" : "Pix"}</span></div>
       <div class="row"><span>${s.payCycle ? "Vencimento" : "Próximo vencimento"}</span><span>${esc(s.nextDueLabel || "")}</span></div>
       ${isCard && !s.payCycle ? `<p class="note">A mensalidade é cobrada no seu cartão todo dia 8 pela InfinitePay.</p>` : ""}
+      ${deps.filter((d) => d.plan !== "nenhum").map((d) => `<div class="row"><span>${esc(d.name.split(" ")[0])} · ${esc(d.planName)}</span><span>${brl(d.price)} ${chip(d.state)}</span></div>`).join("")}
       ${s.state === "pausado" ? `<p class="note">Com o plano pausado, você ainda pode agendar pagando o preço avulso.</p>` : ""}
       ${payBtn ? `<div class="stack" style="margin-top:12px">${payBtn}</div>` : ""}
     </div>
@@ -378,9 +386,9 @@ async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
 
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
-  ["Clientes", [["clientes", "Clientes e mensalidades"]]],
+  ["Clientes", [["clientes", "Clientes e mensalidades"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 
@@ -410,6 +418,10 @@ async function renderOwner(me) {
     if (sec === "equipe") return await AG.ownerTeam(el);
     if (sec === "servicos") return await AG.ownerServices(el);
     if (sec === "horario") return await AG.ownerShop(el);
+    if (sec === "avaliacoes") return await DX.ownerRatings(el);
+    if (sec === "pontos") return await DX.ownerPoints(el);
+    if (sec === "desafio") return await DX.ownerChallenge(el);
+    if (sec === "termos") return await DX.ownerTerms(el);
     if (sec === "mensagens") {
       el.innerHTML = `<h2 class="page-h">Mensagens</h2><p class="note">Textos do WhatsApp e dos avisos, com os códigos {cliente}, {valor} e outros.</p><button class="btn" id="msgs">Editar mensagens</button>
         <h3 style="margin:24px 0 8px">Segurança</h3><p class="note">Seus códigos de recuperação: ${OWNER.data.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>`;
@@ -434,7 +446,8 @@ function ownerAlerts() {
     }));
     document.querySelectorAll("[data-notice]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/notices/${encodeURIComponent(b.dataset.notice)}`).catch(() => {}); b.closest(".nrow").remove(); }));
   });
-  return `${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
+  const extra = `${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
+  return `${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
     <p style="margin:4px 0 8px;font-size:14px">O cliente cancelou a tempo e escolheu o dinheiro de volta. Faça o estorno no app da InfinitePay (ou na Conta Web) e depois toque em “Já devolvi”.</p>
     ${rf.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="flex:1;min-width:160px">${esc(r.name)} · <b>${brl(r.amount)}</b> <small>(${esc(r.method === "cartao" || r.method === "credit_card" ? "cartão" : "Pix")}, ${fmtDate(r.at)})</small></span>
       ${r.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="${wa(r.phone, `Olá, ${r.name.split(" ")[0]}! Já fizemos a devolução de ${brl(r.amount)} do seu horário cancelado.`)}">Avisar</a>` : ""}
@@ -597,7 +610,8 @@ function clientSheet(c) {
       <button class="btn ghost block" type="submit">Registrar pagamento</button>
     </form>
     <div class="section-title"><h3>Histórico</h3></div>
-    <div class="card" style="padding:6px 18px" id="hist"><div class="empty">Carregando…</div></div>` : ""}
+    <div class="card" style="padding:6px 18px" id="hist"><div class="empty">Carregando…</div></div>
+    <div id="cx"></div>` : ""}
   `);
 
   const cf = sh.querySelector("#cf");
@@ -618,6 +632,7 @@ function clientSheet(c) {
     } catch (err) { toast(err.message); }
   };
   if (!c) return;
+  DX.clientExtras(c, sh.querySelector("#cx"), async () => { await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); });
 
   sh.querySelector("[data-act=access]").onclick = async () => {
     try { const r = await api("POST", `/admin/clients/${c.id}/access`); window.open(r.whatsapp, "_blank", "noopener"); }

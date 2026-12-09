@@ -1,6 +1,6 @@
 // App do cliente: início, agendar, meus horários (cancelar / remarcar).
 let U;
-export function initCliente(ui) { U = ui; return { renderClientApp }; }
+export function initCliente(ui) { U = ui; return { renderClientApp, termsGate, showTermsSheet }; }
 
 const WD3 = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -16,13 +16,15 @@ async function renderClientApp(me, tab, drawHome) {
     <nav class="tabs" aria-label="Menu">
       <a href="/app" data-go class="${tab === "" ? "on" : ""}"><span>🏠</span>Início</a>
       <a href="/app/agendar" data-go class="${tab === "agendar" ? "on" : ""}"><span>✂️</span>Agendar</a>
-      <a href="/app/horarios" data-go class="${tab === "horarios" ? "on" : ""}"><span>📅</span>Meus horários</a>
+      <a href="/app/horarios" data-go class="${tab === "horarios" ? "on" : ""}"><span>📅</span>Horários</a>
+      <a href="/app/mais" data-go class="${tab === "mais" ? "on" : ""}"><span>⭐</span>Pontos e mais</a>
     </nav>`;
   if (tab === "agendar") return renderBook(me, shell);
   if (tab === "horarios") return renderMine(me, shell);
+  if (tab === "mais") return renderMore(me, shell);
   // Início: o cartão do plano (já existente) + próximo horário
-  let mine = null;
-  try { mine = await U.api("GET", "/agenda/my"); } catch {}
+  let mine = null, ex = null;
+  [mine, ex] = await Promise.all([U.api("GET", "/agenda/my").catch(() => null), U.api("GET", "/extras/home").catch(() => null)]);
   const next = mine?.upcoming?.[0];
   const nextHtml = next ? `<div class="card next-appt"><div class="label">Seu próximo horário</div>
       <h2 style="margin:4px 0 2px">${dLabel(next.date)} · ${next.start}</h2>
@@ -30,9 +32,13 @@ async function renderClientApp(me, tab, drawHome) {
       ${next.status === "aguardando_pagamento" ? `<div class="alert red" style="margin:10px 0 0">Falta pagar para garantir o horário.</div>` : ""}
       <a class="btn ghost small" href="/app/horarios" data-go style="margin-top:10px">Ver ou mudar</a></div>`
     : `<a class="btn block" href="/app/agendar" data-go style="margin-bottom:14px">Agendar horário</a>`;
-  U.$app.innerHTML = shell(`${drawHome()}${mine?.credit ? `<div class="alert green">Você tem ${U.brl(mine.credit)} de crédito para usar no próximo agendamento.</div>` : ""}<div id="nextslot">${nextHtml}</div>`);
+  U.$app.innerHTML = shell(`<div id="ratehere"></div>${drawHome()}${ex?.points ? `<a class="pts-chip" href="/app/mais" data-go>⭐ ${ex.points.total.toLocaleString("pt-BR")} pontos${ex.points.soon ? ` · ${ex.points.soon} vencem em breve` : ""}</a>` : ""}${mine?.credit ? `<div class="alert green">Você tem ${U.brl(mine.credit)} de crédito para usar no próximo agendamento.</div>` : ""}<div id="nextslot">${nextHtml}</div>`);
   // o cartão do plano fica acima; o botão de agendar antigo (WhatsApp) não é mais necessário
   U.$app.querySelectorAll("[data-old-agenda]").forEach((e) => e.remove());
+  if (ex?.pendingRating) document.getElementById("ratehere").appendChild(ratingCard(ex.pendingRating, ex.rateTags));
+  if (ex?.challenge) U.$app.querySelector(".wrap").insertAdjacentHTML("beforeend", `<a class="card ch-mini" href="/app/mais" data-go><div class="label">${U.esc(ex.challenge.title)}</div>
+    <div style="margin-top:6px">${ex.challenge.top.length ? ex.challenge.top.map((r, i) => `${i + 1}º ${U.esc(r.name)} (${r.n})`).join(" · ") : "Ninguém indicou ainda este mês."}</div>
+    <small>${ex.challenge.myPos ? `Você está em ${ex.challenge.myPos}º.` : "Indique um amigo e concorra."} Toque para ver.</small></a>`);
   U.bindHome?.();
 }
 
@@ -202,4 +208,124 @@ function cancelSheet(a, r, after) {
       after();
     } catch (e) { U.toast(e.message); }
   };
+}
+
+// ---------- 2b: termos, avaliação, pontos, desafio, família ----------
+export async function termsGate(me, done) {
+  const t = await U.api("GET", "/terms");
+  U.$app.innerHTML = `${U.topBar(me.user.name)}<div class="wrap">
+    <h2 style="margin:6px 0 8px">${me.termsUpdate ? "Atualizamos as regras" : "Falta só um passo"}</h2>
+    <p class="note" style="margin-top:0">${me.termsUpdate ? "Leia o que mudou e aceite para continuar usando o app." : "Leia e aceite para usar o app."}</p>
+    <details class="card"><summary style="cursor:pointer;font-weight:600">Termos de Uso e regras do clube</summary><div class="legal">${U.esc(t.terms)}</div></details>
+    <details class="card"><summary style="cursor:pointer;font-weight:600">Política de Privacidade</summary><div class="legal">${U.esc(t.privacy)}</div></details>
+    <label class="check card"><input type="checkbox" id="ok"> Li e aceito os Termos de Uso e a Política de Privacidade.</label>
+    <button class="btn block" id="go" disabled>Continuar</button></div>`;
+  const ok = document.getElementById("ok"), go = document.getElementById("go");
+  ok.onchange = () => (go.disabled = !ok.checked);
+  go.onclick = async () => { try { await U.api("POST", "/me/terms", { version: t.version }); done(); } catch (e) { U.toast(e.message); termsGate(me, done); } };
+}
+
+export async function showTermsSheet() {
+  const t = await U.api("GET", "/terms");
+  U.openSheet("Termos e privacidade", `<h3>Termos de Uso</h3><div class="legal">${U.esc(t.terms)}</div><h3 style="margin-top:18px">Política de Privacidade</h3><div class="legal">${U.esc(t.privacy)}</div>`);
+}
+
+/** Reduz a foto no celular antes de enviar (~800px, JPEG leve). */
+function shrinkPhoto(file) {
+  return new Promise((res, rej) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 800 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      res(c.toDataURL("image/jpeg", 0.7));
+    };
+    img.onerror = () => rej(new Error("Não deu para abrir a foto."));
+    img.src = url;
+  });
+}
+
+export function ratingCard(p, tags, after) {
+  const st = { stars: 0, tags: [], photos: [] };
+  const box = document.createElement("div");
+  box.className = "card rate-card";
+  const draw = () => {
+    box.innerHTML = `<div class="label">Como foi seu atendimento?</div>
+      <p style="margin:4px 0 8px">${U.esc(p.serviceNames)} com ${U.esc(p.barberName)}, ${p.date.slice(8)}/${p.date.slice(5, 7)}. Sua opinião vai só para o dono.</p>
+      <div class="stars" role="radiogroup" aria-label="Nota">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-star="${n}" aria-label="${n} estrela${n > 1 ? "s" : ""}" class="${n <= st.stars ? "on" : ""}">★</button>`).join("")}</div>
+      ${st.stars ? `<div class="chips-pick" style="margin:10px 0">${tags.map((t) => `<button type="button" class="chip ${st.tags.includes(t) ? "" : "off"}" data-tag="${U.esc(t)}">${U.esc(t)}</button>`).join("")}</div>
+      <label class="form"><span class="hint">${st.stars <= 3 ? "O que podemos melhorar?" : "Quer deixar um recado? (opcional)"}</span><textarea id="rt" style="min-height:70px" maxlength="500"></textarea></label>
+      <div class="photos">${st.photos.map((src, i) => `<span class="ph"><img src="${src}" alt=""><button type="button" data-rm="${i}" aria-label="Tirar foto">×</button></span>`).join("")}
+        ${st.photos.length < 3 ? `<label class="ph add ${st.stars <= 3 ? "hl" : ""}">+ Foto<input type="file" accept="image/*" hidden id="pf"></label>` : ""}</div>
+      <button class="btn block" id="send" style="margin-top:10px">Enviar avaliação</button>` : ""}
+      <button class="link-btn" id="skip">Agora não</button>`;
+    const txt = box.querySelector("#rt"); if (txt) txt.value = st.text || ""; if (txt) txt.oninput = () => (st.text = txt.value);
+    box.querySelectorAll("[data-star]").forEach((b) => (b.onclick = () => { st.stars = +b.dataset.star; draw(); }));
+    box.querySelectorAll("[data-tag]").forEach((b) => (b.onclick = () => { const t = b.dataset.tag; st.tags = st.tags.includes(t) ? st.tags.filter((x) => x !== t) : [...st.tags, t]; draw(); }));
+    box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { st.photos.splice(+b.dataset.rm, 1); draw(); }));
+    const pf = box.querySelector("#pf"); if (pf) pf.onchange = async () => { try { st.photos.push(await shrinkPhoto(pf.files[0])); draw(); } catch (e) { U.toast(e.message); } };
+    const send = box.querySelector("#send");
+    if (send) send.onclick = async () => {
+      send.disabled = true;
+      try { const r = await U.api("POST", "/extras/rate", { date: p.date, id: p.id, stars: st.stars, tags: st.tags, text: st.text, photos: st.photos }); box.innerHTML = `<div class="alert green" style="margin:0">Obrigado pela avaliação!${r.points ? ` Você ganhou ${r.points} pontos.` : ""}</div>`; after?.(); }
+      catch (e) { U.toast(e.message); send.disabled = false; }
+    };
+    box.querySelector("#skip").onclick = async () => { await U.api("POST", "/extras/rate", { date: p.date, id: p.id, skip: true }).catch(() => {}); box.remove(); };
+  };
+  draw();
+  return box;
+}
+
+export async function renderMore(me, shell) {
+  const [pts, ch] = await Promise.all([U.api("GET", "/extras/points"), U.api("GET", "/extras/challenge").catch(() => null)]);
+  const deps = me.dependents || [];
+  const share = ch ? `Vem pro clube da Barbearia do Queiroz! Use meu código ${ch.code} quando for assinar.` : "";
+  U.$app.innerHTML = shell(`
+    ${pts.enabled ? `<section class="card pts-card"><div class="label">Meus Pontos</div>
+      <div class="pts-big">${pts.balance.toLocaleString("pt-BR")} <small>pontos</small></div>
+      ${pts.soon ? `<div class="alert red" style="margin:8px 0">${pts.soon} pontos vencem nos próximos 30 dias.</div>` : ""}
+      ${pts.pending.map((r) => `<div class="alert green" style="margin:8px 0">Resgate pendente: <b>${U.esc(r.reward)}</b>. Mostre o código <b class="code">${U.esc(r.code)}</b> no balcão.</div>`).join("")}
+      <div class="step-h" style="margin-top:14px">Trocar por</div>
+      <div class="svc-grid">${pts.rewards.map((r) => `<div class="svc-pick" style="cursor:default"><span><b>${U.esc(r.name)}</b><small>${r.pts.toLocaleString("pt-BR")} pontos</small></span>
+        <button class="btn small ${pts.balance >= r.pts ? "" : "ghost"}" data-rw="${r.id}" ${pts.balance >= r.pts ? "" : "disabled"}>${pts.balance >= r.pts ? "Resgatar" : `faltam ${(r.pts - pts.balance).toLocaleString("pt-BR")}`}</button></div>`).join("")}</div>
+      <details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Como ganhar pontos</summary><ul class="history">
+        <li><span>Cada R$ 1 em atendimento avulso</span><b>${pts.rules.perReal} pt</b></li>
+        <li><span>Mensalidade do plano paga</span><b>${pts.rules.plan.corte} a ${pts.rules.plan.completo} pts</b></li>
+        ${pts.rules.pixOnTime ? `<li><span>Pix pago até o dia 8</span><b>+${pts.rules.pixOnTime}</b></li>` : ""}
+        ${pts.rules.rate ? `<li><span>Avaliar o atendimento</span><b>+${pts.rules.rate}</b></li>` : ""}
+        ${pts.rules.referral ? `<li><span>Amigo indicado que assinar</span><b>+${pts.rules.referral}</b></li>` : ""}
+        ${pts.rules.birthday ? `<li><span>Aniversário</span><b>+${pts.rules.birthday}</b></li>` : ""}
+      </ul><p class="note">Os pontos valem ${pts.validityMonths} meses.</p></details>
+      <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Extrato</summary><ul class="history">${pts.entries.length ? pts.entries.map((e) => `<li><div>${U.esc(e.what)}<small>${e.date.split("-").reverse().join("/")}</small></div><b class="${e.pts > 0 ? "ok-t" : ""}">${e.pts > 0 ? "+" : ""}${e.pts}</b></li>`).join("") : `<li>Nenhum ponto ainda.</li>`}</ul></details>
+    </section>` : ""}
+    ${ch && ch.enabled ? `<section class="card ch-card"><div class="label">${U.esc(ch.title)}</div>
+      <p style="margin:6px 0">${U.esc(ch.rules)}</p>
+      <div class="ch-count">Faltam <b>${ch.daysLeft}</b> dia${ch.daysLeft === 1 ? "" : "s"} · ${ch.myPos ? `você está em <b>${ch.myPos}º</b> com ${ch.myCount} indicação${ch.myCount === 1 ? "" : "ões"}` : "você ainda não indicou ninguém este mês"}</div>
+      <ol class="rank">${ch.ranking.length ? ch.ranking.map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.pos}º ${U.esc(r.name)}${r.me ? " (você)" : ""}</span><b>${r.n}</b></li>`).join("") : `<li>Ninguém pontuou ainda. Seja o primeiro!</li>`}</ol>
+      <div class="legal" style="margin:10px 0">${U.esc(ch.prizes)}</div>
+      <div class="code-box">Seu código: <b>${U.esc(ch.code)}</b></div>
+      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">Compartilhar no WhatsApp</a>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="anon" ${ch.anon ? "checked" : ""}> Aparecer como "Anônimo" no ranking</label>
+      ${ch.myReferrals.length ? `<p class="note">Suas indicações neste mês: ${ch.myReferrals.map((r) => U.esc(r.name)).join(", ")}</p>` : ""}
+    </section>` : ""}
+    <section class="card"><div class="label">Minha família</div>
+      ${deps.length ? `<ul class="history">${deps.map((d) => `<li><div><b>${U.esc(d.name)}</b><small>${U.esc(d.planName)}${d.plan !== "nenhum" ? ` · ${U.brl(d.price)}/mês` : ""}</small></div><span class="chip ${d.state === "em_dia" ? "ok" : ["atrasado", "pausado"].includes(d.state) ? "bad" : "off"}">${{ em_dia: "Em dia", sem_plano: "Sem plano", a_vencer: "Vence dia 8", vence_hoje: "Vence hoje", atrasado: "Atrasado", pausado: "Pausado" }[d.state] || d.state}</span></li>`).join("")}</ul>`
+        : `<p class="note">Filho ou outra pessoa sem celular? Cadastre aqui para marcar horário para ela no seu app.</p>`}
+      <details><summary style="cursor:pointer;font-weight:600;margin-top:8px">+ Adicionar pessoa</summary>
+        <form class="form" id="depf" style="margin-top:10px"><label>Nome completo<input name="name" required></label>
+        <label>Data de nascimento<input name="birth" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" required></label>
+        <button class="btn small" type="submit">Adicionar</button><p class="note" style="margin:0">Para colocar no plano, fale com a barbearia.</p></form></details>
+    </section>
+    <section class="card"><div class="label">Seus dados e regras</div>
+      <div class="stack" style="margin-top:8px"><button class="btn ghost block" id="terms">Termos de Uso e Privacidade</button>
+      <a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(U.shopWhatsapp(), "Olá! Quero pedir uma cópia ou a exclusão dos meus dados do app.")}">Pedir meus dados ou exclusão</a></div></section>`);
+  U.$app.querySelectorAll("[data-rw]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar?"; return; }
+    try { const r = await U.api("POST", "/extras/redeem", { rewardId: b.dataset.rw }); U.toast(`Resgatado! Código ${r.code}`); renderMore(me, shell); } catch (e) { U.toast(e.message); }
+  }));
+  const an = U.$app.querySelector("#anon"); if (an) an.onchange = () => U.api("POST", "/extras/challenge-anon", { anon: an.checked }).then(() => U.toast("Salvo.")).catch((e) => U.toast(e.message));
+  U.$app.querySelector("#terms").onclick = showTermsSheet;
+  const df = U.$app.querySelector("#depf");
+  df.birth.oninput = () => { const d = df.birth.value.replace(/\D/g, "").slice(0, 8); df.birth.value = d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };
+  df.onsubmit = async (e) => { e.preventDefault(); try { await U.api("POST", "/extras/dependents", { name: df.name.value, birthDate: df.birth.value }); U.toast("Adicionado."); location.reload(); } catch (err) { U.toast(err.message); } };
 }
