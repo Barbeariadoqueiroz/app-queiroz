@@ -4,7 +4,7 @@ import { initAgenda } from "/agenda.js?v=4";
 import { initCliente } from "/cliente.js?v=3";
 import { initDonoExtras } from "/dono-extras.js?v=1";
 import { initBarbeiro } from "/barbeiro.js?v=2";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=2";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=3";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");

@@ -152,13 +152,23 @@ async function ownerProducts(el) {
 // ---------- Comissão e metas ----------
 async function ownerMoney(el) {
   let m = await U.api("GET", "/admin/money-settings");
+  const team = (await U.api("GET", "/admin/team").catch(() => ({ team: [] }))).team.filter((t) => t.active !== false);
+  const today = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const d2 = (iso) => iso.split("-").reverse().join("/");
   const draw = () => {
+    const br = m.barberRates || {};
+    const hist = (m.rateHistory || []).filter((e) => e.from > "2000-01-01").slice().reverse();
     el.innerHTML = `<h2 class="page-h">Comissão e metas</h2>
-      <p class="note" style="margin-top:0">Vale para todos os barbeiros. Mudou aqui, já conta nas próximas contas. Combine por escrito com a equipe antes de mudar.</p>
+      <p class="note" style="margin-top:0">Mudou aqui, já conta nas próximas contas. Combine por escrito com a equipe antes de mudar.</p>
       <div class="card"><div class="label">Comissão</div><div class="form" style="margin-top:8px">
-        <div class="two"><label>Parte do barbeiro (%)<input id="rate" type="number" min="0" max="100" value="${m.rate}"></label>
+        <div class="two"><label>Parte do barbeiro, geral (%)<input id="rate" type="number" min="0" max="100" value="${m.rate}"></label>
           <label>Corte do plano vale o plano ÷<input id="div" type="number" min="1" max="10" value="${m.planDivisor}"></label></div>
         <label class="check"><input type="checkbox" id="fifth" ${m.fifthDivides ? "checked" : ""}> Se o cliente vier 5 vezes no mês, divide por 5</label>
+        ${team.length ? `<div class="label" style="margin-top:6px">% de cada barbeiro</div><div class="hint">Deixe vazio para usar a geral (${m.rate}%).</div>
+        ${team.map((t) => `<label class="br-rate" style="display:flex;align-items:center;gap:10px"><span style="flex:1">${U.esc(t.name)}</span><input data-br="${t.id}" type="number" min="0" max="100" placeholder="${m.rate}" value="${Number.isFinite(br[t.id]) ? br[t.id] : ""}" style="width:90px"> %</label>`).join("")}` : ""}
+        <label>Vale a partir de<input id="rfrom" type="date" value="${today}"></label>
+        <div class="hint">A mudança de % vale só para atendimentos a partir dessa data. O que foi feito antes continua com a % antiga.</div>
+        ${hist.length ? `<details><summary class="hint" style="cursor:pointer">Mudanças de comissão (${hist.length})</summary>${hist.map((e) => `<div class="row"><span>A partir de ${d2(e.from)}</span><span>geral ${e.rate}%${Object.entries(e.barberRates || {}).map(([id, v]) => ` · ${U.esc((team.find((t) => t.id === id)?.name || "barbeiro").split(" ")[0])} ${v}%`).join("")}</span></div>`).join("")}</details>` : ""}
         <div class="hint">Exemplo com o Plano Corte (R$ 100): cada corte vale ${U.brl(Math.round(10000 / m.planDivisor))} e o barbeiro recebe ${U.brl(Math.round((10000 / m.planDivisor) * m.rate / 100))}.</div>
       </div></div>
       <div class="card"><div class="label">Metas do mês</div><div class="form" style="margin-top:8px">
@@ -179,7 +189,8 @@ async function ownerMoney(el) {
     const dl = el.querySelector("#delt"); if (dl) dl.onclick = () => { m.goals.tiers = tiers().slice(0, -1); draw(); };
     el.querySelector("#save").onclick = async () => {
       try {
-        m = await U.api("PUT", "/admin/money-settings", { rate: Number(el.querySelector("#rate").value), planDivisor: Number(el.querySelector("#div").value), fifthDivides: el.querySelector("#fifth").checked,
+        const barberRates = {}; el.querySelectorAll("[data-br]").forEach((i) => { if (i.value.trim() !== "") barberRates[i.dataset.br] = Number(i.value); });
+        m = await U.api("PUT", "/admin/money-settings", { rate: Number(el.querySelector("#rate").value), barberRates, rateFrom: el.querySelector("#rfrom").value, planDivisor: Number(el.querySelector("#div").value), fifthDivides: el.querySelector("#fifth").checked,
           fiadoDefaultLimit: cents(el.querySelector("#fdl").value) || 0,
           goals: { enabled: el.querySelector("#gon").checked, tiers: tiers().sort((a, b) => a.n - b.n), minRating: Number(el.querySelector("#minr").value.replace(",", ".")), newSubBonus: cents(el.querySelector("#nsb").value) || 0 } });
         U.toast("Salvo."); draw();
