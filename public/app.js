@@ -395,7 +395,15 @@ const FILTERS = {
   homens: (c) => c.active && c.sex === "M",
   mulheres: (c) => c.active && c.sex === "F",
   semsexo: (c) => c.active && !c.sex,
+  usa_app: (c) => c.active && c.hasPin,
+  sem_app: (c) => c.active && !c.hasPin,
+  avisos: (c) => c.active && c.pushOn,
 };
+
+function fmtSeen(iso) {
+  const days = Math.floor((Date.now() - Date.parse(iso)) / 864e5);
+  return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`;
+}
 
 async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
 
@@ -554,6 +562,9 @@ function drawOwner() {
       <button class="chip ${OWNER.filter === "homens" ? "" : "off"}" data-filter="homens">Homens (${s.homens})</button>
       <button class="chip ${OWNER.filter === "mulheres" ? "" : "off"}" data-filter="mulheres">Mulheres (${s.mulheres})</button>
       ${s.semSexo ? `<button class="chip ${OWNER.filter === "semsexo" ? "" : "off"}" data-filter="semsexo">Sexo a confirmar (${s.semSexo})</button>` : ""}
+      <button class="chip ${OWNER.filter === "usa_app" ? "" : "off"}" data-filter="usa_app">Já usam o app (${d.clients.filter(FILTERS.usa_app).length})</button>
+      <button class="chip ${OWNER.filter === "sem_app" ? "" : "off"}" data-filter="sem_app">Ainda não entraram (${d.clients.filter(FILTERS.sem_app).length})</button>
+      <button class="chip ${OWNER.filter === "avisos" ? "" : "off"}" data-filter="avisos">Com avisos ligados (${d.clients.filter(FILTERS.avisos).length})</button>
       <span style="margin-left:auto">Previsto/mês: <b>${esc(s.previstoLabel)}</b></span>
     </div>
     ${false ? `<div class="alert" id="resets"><b>${d.resetRequests.length === 1 ? "1 pessoa esqueceu o código" : `${d.resetRequests.length} pessoas esqueceram o código`}</b>
@@ -563,7 +574,7 @@ function drawOwner() {
     <div class="list">
       ${list.length ? list.map((c) => `
         <div class="item" data-id="${c.id}" role="button" tabindex="0">
-          <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? "" : " · sem acesso ao app"}</small></div>
+          <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? ` · usa o app${c.pushOn ? " 🔔" : ""}${c.lastSeen ? ` (visto ${fmtSeen(c.lastSeen)})` : ""}` : " · ainda não entrou no app"}</small></div>
           ${OWNER.filter === "cobrar" && c.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" data-stop href="${wa(c.phone, reminderText(c))}">Lembrar</a>` : ""}
           ${chip(c.status.state)}
         </div>`).join("") : `<div class="empty">${d.clients.length ? "Ninguém neste filtro." : "Nenhum assinante ainda. Comece por “Importar lista” ou “+ Novo assinante”."}</div>`}
