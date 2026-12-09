@@ -40,6 +40,7 @@ async function ownerPoints(el) {
           <label>Avaliar<input name="rate" type="number" min="0" value="${ps.rate}"></label>
           <label>Indicação que assinou<input name="referral" type="number" min="0" value="${ps.referral}"></label>
           <label>Aniversário<input name="birthday" type="number" min="0" value="${ps.birthday}"></label>
+          <label>Ligar os avisos (1 vez)<input name="pushOn" type="number" min="0" value="${ps.pushOn ?? 50}"></label>
           <label>Validade<select name="validityMonths">${[3, 6, 9, 12, 18, 24].map((m) => `<option value="${m}" ${ps.validityMonths === m ? "selected" : ""}>${m} meses</option>`).join("")}</select></label>
         </div>
         <p class="note" style="margin:0">Referência: com o corte a ${U.brl(corte)} por 1.000 pontos, cada ponto vale cerca de ${U.brl(valePt)} para o cliente.</p>
@@ -54,7 +55,7 @@ async function ownerPoints(el) {
     el.querySelector("#save").onclick = async () => {
       read(); const f = el.querySelector("#pf"); const v = (n) => f.querySelector(`[name=${n}]`);
       try {
-        const r = await U.api("PUT", "/admin/points-settings", { enabled: v("enabled").checked, perReal: v("perReal").value, pixOnTime: v("pixOnTime").value, rate: v("rate").value, referral: v("referral").value, birthday: v("birthday").value, validityMonths: v("validityMonths").value, plan: { corte: v("planCorte").value, completo: v("planCompleto").value }, rewards });
+        const r = await U.api("PUT", "/admin/points-settings", { enabled: v("enabled").checked, perReal: v("perReal").value, pixOnTime: v("pixOnTime").value, rate: v("rate").value, referral: v("referral").value, birthday: v("birthday").value, pushOn: v("pushOn").value, validityMonths: v("validityMonths").value, plan: { corte: v("planCorte").value, completo: v("planCompleto").value }, rewards });
         Object.assign(ps, r); rewards = r.rewards.map((x) => ({ ...x })); U.toast("Pontos salvos."); draw();
       } catch (e) { U.toast(e.message); }
     };

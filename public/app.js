@@ -1,10 +1,11 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=7";
 import { initAgenda } from "/agenda.js?v=4";
-import { initCliente } from "/cliente.js?v=4";
-import { initDonoExtras } from "/dono-extras.js?v=1";
+import { initCliente } from "/cliente.js?v=5";
+import { initDonoExtras } from "/dono-extras.js?v=2";
 import { initBarbeiro } from "/barbeiro.js?v=2";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=3";
+import { initDonoAvisos } from "/dono-avisos.js?v=1";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -99,9 +100,10 @@ const AG = initAgenda({
   $app, me: () => ME?.user || {}, plans: () => CONFIG.plans, accessSheet: (r, n) => accessSheet(r, n),
 });
 
-const CL_UI = { api, esc, brl, toast, wa, shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
+const CL_UI = { api, esc, brl, toast, wa, go: (...a) => go(...a), shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
 const CL = initCliente(CL_UI);
 const DD = initDonoDinheiro({ api, esc, brl, toast });
+const DA = initDonoAvisos({ api, esc, brl, toast, wa });
 const DX = initDonoExtras({ api, esc, brl, toast, wa, chip: (s) => chip(s), plans: () => CONFIG.plans });
 
 // ---------- roteamento ----------
@@ -409,8 +411,8 @@ async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
 
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
-  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vendas", "Vendas de bebidas e produtos"], ["comissao", "Comissão por barbeiro"]]],
-  ["Clientes", [["clientes", "Clientes e mensalidades"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
+  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vendas", "Vendas de bebidas e produtos"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
+  ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"]]],
 ];
@@ -448,6 +450,8 @@ async function renderOwner(me) {
     if (sec === "termos") return await DX.ownerTerms(el);
     if (sec === "pagar") return await DD.ownerPayouts(el);
     if (sec === "vendas") return await DD.ownerSales(el);
+    if (sec === "pedidos") return await DA.ownerOrders(el);
+    if (sec === "avisos") return await DA.ownerCampaigns(el);
     if (sec === "comissao") return await DD.ownerBarberCommission(el, BB.commissionPage);
     if (sec === "produtos") return await DD.ownerProducts(el);
     if (sec === "metas") return await DD.ownerMoney(el);
