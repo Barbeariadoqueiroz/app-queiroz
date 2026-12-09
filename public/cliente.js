@@ -1,3 +1,4 @@
+import { pushCard } from "/avisos.js?v=1";
 // App do cliente: início, agendar, meus horários (cancelar / remarcar).
 let U;
 export function initCliente(ui) { U = ui; return { renderClientApp, termsGate, showTermsSheet }; }
@@ -32,7 +33,8 @@ async function renderClientApp(me, tab, drawHome) {
       ${next.status === "aguardando_pagamento" ? `<div class="alert red" style="margin:10px 0 0">Falta pagar para garantir o horário.</div>` : ""}
       <a class="btn ghost small" href="/app/horarios" data-go style="margin-top:10px">Ver ou mudar</a></div>`
     : `<a class="btn block" href="/app/agendar" data-go style="margin-bottom:14px">Agendar horário</a>`;
-  U.$app.innerHTML = shell(`<div id="ratehere"></div>${drawHome()}${ex?.points ? `<a class="pts-chip" href="/app/mais" data-go>⭐ ${ex.points.total.toLocaleString("pt-BR")} pontos${ex.points.soon ? ` · ${ex.points.soon} vencem em breve` : ""}</a>` : ""}${mine?.credit ? `<div class="alert green">Você tem ${U.brl(mine.credit)} de crédito para usar no próximo agendamento.</div>` : ""}<div id="nextslot">${nextHtml}</div>`);
+  U.$app.innerHTML = shell(`<div id="ratehere"></div>${drawHome()}${ex?.points ? `<a class="pts-chip" href="/app/mais" data-go>⭐ ${ex.points.total.toLocaleString("pt-BR")} pontos${ex.points.soon ? ` · ${ex.points.soon} vencem em breve` : ""}</a>` : ""}${mine?.credit ? `<div class="alert green">Você tem ${U.brl(mine.credit)} de crédito para usar no próximo agendamento.</div>` : ""}<div id="nextslot">${nextHtml}</div><div id="pushhere"></div>`);
+  pushCard(document.getElementById("pushhere"), U, { compact: true });
   // o cartão do plano fica acima; o botão de agendar antigo (WhatsApp) não é mais necessário
   U.$app.querySelectorAll("[data-old-agenda]").forEach((e) => e.remove());
   if (ex?.pendingRating) document.getElementById("ratehere").appendChild(ratingCard(ex.pendingRating, ex.rateTags));
@@ -280,7 +282,7 @@ export async function renderMore(me, shell) {
   const [pts, ch] = await Promise.all([U.api("GET", "/extras/points"), U.api("GET", "/extras/challenge").catch(() => null)]);
   const deps = me.dependents || [];
   const share = ch ? `Vem pro clube da Barbearia do Queiroz! Use meu código ${ch.code} quando for assinar.` : "";
-  U.$app.innerHTML = shell(`
+  U.$app.innerHTML = shell(`<div id="pushmore"></div>
     ${pts.enabled ? `<section class="card pts-card"><div class="label">Meus Pontos</div>
       <div class="pts-big">${pts.balance.toLocaleString("pt-BR")} <small>pontos</small></div>
       ${pts.soon ? `<div class="alert red" style="margin:8px 0">${pts.soon} pontos vencem nos próximos 30 dias.</div>` : ""}
@@ -325,6 +327,7 @@ export async function renderMore(me, shell) {
   }));
   const an = U.$app.querySelector("#anon"); if (an) an.onchange = () => U.api("POST", "/extras/challenge-anon", { anon: an.checked }).then(() => U.toast("Salvo.")).catch((e) => U.toast(e.message));
   U.$app.querySelector("#terms").onclick = showTermsSheet;
+  pushCard(document.getElementById("pushmore"), U);
   const df = U.$app.querySelector("#depf");
   df.birth.oninput = () => { const d = df.birth.value.replace(/\D/g, "").slice(0, 8); df.birth.value = d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };
   df.onsubmit = async (e) => { e.preventDefault(); try { await U.api("POST", "/extras/dependents", { name: df.name.value, birthDate: df.birth.value }); U.toast("Adicionado."); location.reload(); } catch (err) { U.toast(err.message); } };
