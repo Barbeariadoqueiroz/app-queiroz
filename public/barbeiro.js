@@ -7,9 +7,13 @@ const d2 = (date) => date.slice(8) + "/" + date.slice(5, 7);
 const PAY = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão" };
 
 /** Tela de venda. buyerPre: comprador já escolhido (cliente na cadeira). */
-async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) {
+async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, preSeller = null) {
   const { products } = await U.api("GET", "/staff/products");
-  const st = { cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null };
+  const owner = U.me().role === "dono";
+  const perms = owner ? {} : ((await U.api("GET", "/agenda/info").catch(() => ({}))).perms || {});
+  // dono escolhe quem vendeu: um barbeiro (comissão para ele) ou a barbearia (sem comissão)
+  const team = owner ? (await U.api("GET", "/admin/team").catch(() => ({ team: [] }))).team.filter((t) => t.active !== false && (t.role === "barbeiro" || t.barber !== false)) : [];
+  const st = { seller: owner ? (preSeller || "casa") : null, cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null };
   // cliente na cadeira agora (se houver)
   if (!buyerPre) {
     try {
@@ -21,6 +25,8 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) 
   const loadFiado = async () => { st.fiado = st.buyer?.id ? await U.api("GET", `/staff/fiado/${st.buyer.id}`).catch(() => null) : null; };
   await loadFiado();
   const total = () => Object.entries(st.cart).reduce((a, [id, q]) => a + q * (products.find((p) => p.id === id)?.price || 0), 0);
+  const showEarn = () => !owner || st.seller !== "casa";
+  const sellerName = () => (team.find((t) => t.id === st.seller)?.name || "").split(" ")[0];
   const earnTot = () => Object.entries(st.cart).reduce((a, [id, q]) => a + q * (products.find((p) => p.id === id)?.earn || 0), 0);
   const draw = () => {
     const tot = total();
@@ -28,6 +34,9 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) 
     if (st.pay === "fiado" && !canFiado) st.pay = "agora";
     el.innerHTML = `<h2 style="margin:4px 0 12px">Registrar venda</h2>
       ${products.length ? "" : `<div class="alert">Nenhum produto cadastrado. O dono cadastra em Ajustes › Produtos e estoque.</div>`}
+      ${owner ? `<div class="step"><div class="step-h">Quem vendeu?</div><div class="chips-pick">
+        <button type="button" class="chip ${st.seller === "casa" ? "" : "off"}" data-s="casa">Barbearia (sem comissão)</button>
+        ${team.map((t) => `<button type="button" class="chip ${st.seller === t.id ? "" : "off"}" data-s="${t.id}">${U.esc(t.name.split(" ")[0])}</button>`).join("")}</div></div>` : ""}
       <div class="step"><div class="step-h">Para quem?</div><div class="chips-pick">
         ${st.chair ? `<button type="button" class="chip ${st.mode === "cadeira" ? "" : "off"}" data-m="cadeira">${U.esc(st.chair.name.split(" ")[0])} (na cadeira)</button>` : ""}
         ${buyerPre ? `<button type="button" class="chip" data-m="cliente">${U.esc(buyerPre.name)}</button>` : `<button type="button" class="chip ${st.mode === "cliente" ? "" : "off"}" data-m="cliente">Outro cliente</button>`}
@@ -36,14 +45,14 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) 
           ${st.buyer ? `<div class="picked" style="margin-top:6px"><div><b>${U.esc(st.buyer.name)}</b></div></div>` : ""}` : ""}</div>
       <div class="step"><div class="step-h">O quê?</div>${products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(products).map((p) => {
         const q = st.cart[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
-        return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.stock !== null ? ` · ${p.stock} no estoque` : ""}${p.alcohol ? " · +18" : ""}</small>${p.earn ? `<small style="color:var(--green-ink, var(--green));font-weight:700">Você ganha ${U.brl(p.earn)}${q > 1 ? ` · ${q}× = ${U.brl(p.earn * q)}` : ""}</small>` : ""}</span>
+        return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.stock !== null ? ` · ${p.stock} no estoque` : ""}${p.alcohol ? " · +18" : ""}</small>${p.earn && showEarn() ? `<small style="color:var(--green-ink, var(--green));font-weight:700">${owner ? `${U.esc(sellerName())} ganha` : "Você ganha"} ${U.brl(p.earn)}${q > 1 ? ` · ${q}× = ${U.brl(p.earn * q)}` : ""}</small>` : ""}</span>
           <span class="qty">${out ? `<small>sem estoque</small>` : `<button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button>`}</span></div>`;
       }).join("")}</div></div>
       ${tot ? `<div class="card"><div class="row total" style="border:0"><span>Total</span><span>${U.brl(tot)}</span></div>
-        ${earnTot() ? `<div class="row" style="border:0;padding-top:0"><span>Sua comissão nesta venda</span><b style="color:var(--green)">${U.brl(earnTot())}</b></div>` : ""}
+        ${earnTot() && showEarn() ? `<div class="row" style="border:0;padding-top:0"><span>${owner ? `Comissão de ${U.esc(sellerName())}` : "Sua comissão nesta venda"}</span><b style="color:var(--green)">${U.brl(earnTot())}</b></div>` : ""}
         <div class="pay-opts">
           <label class="pay-opt ${st.pay === "agora" ? "on" : ""}"><input type="radio" name="pay" value="agora" ${st.pay === "agora" ? "checked" : ""}><span><b>Pago agora</b><small><select id="pm">${Object.entries(PAY).map(([k, v]) => `<option value="${k}" ${st.method === k ? "selected" : ""}>${v}</option>`).join("")}</select></small></span></label>
-          ${st.buyer?.id ? `<label class="pay-opt ${st.pay === "fiado" ? "on" : ""}" style="${canFiado ? "" : "opacity:.45"}"><input type="radio" name="pay" value="fiado" ${st.pay === "fiado" ? "checked" : ""} ${canFiado ? "" : "disabled"}><span><b>Pendurar na conta</b>
+          ${st.buyer?.id && perms.fiado !== false ? `<label class="pay-opt ${st.pay === "fiado" ? "on" : ""}" style="${canFiado ? "" : "opacity:.45"}"><input type="radio" name="pay" value="fiado" ${st.pay === "fiado" ? "checked" : ""} ${canFiado ? "" : "disabled"}><span><b>Pendurar na conta</b>
             <small>${!st.fiado?.enabled ? (st.fiado?.blocked ? "Conta atrasada: não pode pendurar até pagar." : "Este cliente paga na hora. Quem libera o fiado é o dono.") : canFiado ? `Já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.` : `Passa do limite: já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.`}</small></span></label>` : ""}
         </div><button class="btn block" id="go" style="margin-top:12px" ${st.mode ? "" : "disabled"}>${st.mode ? "Registrar venda" : "Escolha para quem"}</button></div>` : ""}`;
     el.querySelectorAll("[data-m]").forEach((b) => (b.onclick = async () => {
@@ -52,6 +61,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) 
       await loadFiado(); draw();
     }));
     bindSortBar(el, () => draw());
+    el.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { st.seller = b.dataset.s; draw(); }));
     el.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.inc] = (st.cart[b.dataset.inc] || 0) + 1; draw(); }));
     el.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.dec] = Math.max(0, (st.cart[b.dataset.dec] || 0) - 1); draw(); }));
     el.querySelectorAll("[name=pay]").forEach((r) => (r.onchange = () => { st.pay = r.value; draw(); }));
@@ -71,7 +81,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) 
       if (st.mode === "cliente" && !st.buyer) return U.toast("Escolha o cliente.");
       go.disabled = true;
       try {
-        await U.api("POST", "/staff/sales", { items: Object.entries(st.cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })), buyerId: st.buyer?.id || null, pay: st.pay, method: st.method, apptId: st.buyer?.apptId || null });
+        await U.api("POST", "/staff/sales", { items: Object.entries(st.cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })), buyerId: st.buyer?.id || null, sellerId: st.seller || undefined, pay: st.pay, method: st.method, apptId: st.buyer?.apptId || null });
         U.toast(st.pay === "fiado" ? "Venda pendurada na conta." : "Venda registrada.");
         if (onDone) return onDone();
         sellPage(el, me);
@@ -81,9 +91,9 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) 
   draw();
 }
 
-function sellSheet(buyer, preCart = null, onDone = null) {
+function sellSheet(buyer, preCart = null, onDone = null, preSeller = null) {
   const sh = U.openSheet("Registrar venda", `<div id="ss"></div>`);
-  sellPage(sh.querySelector("#ss"), { user: U.me() }, buyer, () => { U.closeSheet(); if (onDone) onDone(); }, preCart);
+  sellPage(sh.querySelector("#ss"), { user: U.me() }, buyer, () => { U.closeSheet(); if (onDone) onDone(); }, preCart, preSeller);
 }
 
 async function commissionPage(el, me, opts = {}) {
@@ -105,8 +115,8 @@ async function commissionPage(el, me, opts = {}) {
       ${g.reached ? `<p class="note">Faixa garantida: ${U.brl(g.reached.bonus)}${g.qualityOk ? "" : " (só sai com a qualidade dentro do mínimo)"}.</p>` : ""}
       <p class="note">${g.qualityOk ? "✓ Qualidade dentro do mínimo." : "Qualidade abaixo do mínimo este mês: o bônus fica suspenso."} Clientes novos que você cadastrou e assinaram: ${g.newSubs} (+${U.brl(g.newSubBonus)} cada).</p>
       <p class="note">Só atendimento finalizado conta; falta não conta.</p></div>` : ""}
-    <details class="card"><summary style="cursor:pointer;font-weight:600">Extrato (${cm.lines.length})</summary>
-      <ul class="history">${cm.lines.slice().reverse().map((l) => `<li><div><b>${U.esc(l.client || "")}</b><small>${d2(l.date)}${l.start ? ` ${l.start}` : ""} · ${KIND[l.kind]} · ${U.esc(l.what)}</small></div><b>${U.brl(l.amount)}</b></li>`).join("") || "<li>Nada ainda.</li>"}</ul></details>
+    ${cm.noExtract ? `<p class="note">O extrato de cada atendimento fica com o dono.</p>` : `<details class="card"><summary style="cursor:pointer;font-weight:600">Extrato (${cm.lines.length})</summary>
+      <ul class="history">${cm.lines.slice().reverse().map((l) => `<li><div><b>${U.esc(l.client || "")}</b><small>${d2(l.date)}${l.start ? ` ${l.start}` : ""} · ${KIND[l.kind]} · ${U.esc(l.what)}</small></div><b>${U.brl(l.amount)}</b></li>`).join("") || "<li>Nada ainda.</li>"}</ul></details>`}
     <div class="section-title"><h3>${opts.barber ? "Recebimentos" : "Meus recebimentos"}</h3></div>
     <div class="card">${pay.payouts.length ? `<ul class="history">${pay.payouts.map((p) => `<li><div><b>${U.brl(p.total)}</b><small>Pago em ${d2(p.paidAt)} · ${PAY[p.method] || p.method} · período ${d2(p.from)} a ${d2(p.to)}${p.bonus ? ` · bônus ${U.brl(p.bonus)}` : ""}${p.valeSum ? ` · vales −${U.brl(p.valeSum)}` : ""}</small></div></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum pagamento registrado ainda.</p>`}
       ${pay.vales.filter((v) => !v.discounted).length ? `<div class="alert" style="margin:10px 0 0">Vales a descontar no próximo acerto: ${pay.vales.filter((v) => !v.discounted).map((v) => `${U.brl(v.amount)} (${d2(v.date)})`).join(", ")}</div>` : ""}</div>`;

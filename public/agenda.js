@@ -4,7 +4,7 @@ import { pushPrompt } from "/avisos.js?v=3";
 // Recebe as utilidades do app.js por initAgenda(ui), para não duplicar código.
 
 let U; // utilidades do app.js
-export function initAgenda(ui) { U = ui; return { renderBarber, ownerAgenda, ownerTeam, ownerServices, ownerShop, hoursEditor }; }
+export function initAgenda(ui) { U = ui; return { renderBarber, ownerAgenda, ownerTeam, ownerServices, ownerShop, hoursEditor, ownerPerms }; }
 
 const WD = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const WD3 = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -24,6 +24,8 @@ const centavos = (v) => Math.round(Number(String(v).replace(/\./g, "").replace("
 // ---------- estado ----------
 const S = { date: null, data: null, info: null, barberFilter: null, timer: null, mount: null, mode: null };
 
+// Permissões do barbeiro (o dono liga/desliga). No modo dono tudo liberado.
+const can = (k) => S.mode !== "barber" || S.info?.perms?.[k] !== false;
 async function loadInfo(force) { if (!S.info || force) S.info = await U.api("GET", "/agenda/info"); return S.info; }
 async function loadDay() { S.data = await U.api("GET", `/agenda/day?date=${S.date}`); return S.data; }
 
@@ -59,7 +61,7 @@ function dayTimeline(barber, data, { compact = false } = {}) {
   const past = (end) => data.isToday && toMin(end) <= data.nowMin;
   if (!w && !items.length) return `<div class="empty">Não trabalha neste dia.</div>`;
   return `<div class="tl">${!w ? `<div class="tl-note">Fora do expediente neste dia.</div>` : ""}${all.map((it) => {
-    if (it.kind === "free") return past(it.end) ? "" : `<button class="tl-row free" data-free="${barber.id}|${it.start}"><span class="tm">${it.start}</span><span class="what">Livre até ${it.end}</span><span class="plus">+ Encaixar</span></button>`;
+    if (it.kind === "free") return past(it.end) ? "" : `<button class="tl-row free" data-free="${barber.id}|${it.start}"><span class="tm">${it.start}</span><span class="what">Livre até ${it.end}</span>${can("encaixar") ? `<span class="plus">+ Encaixar</span>` : ""}</button>`;
     if (it.kind === "break") return `<div class="tl-row brk"><span class="tm">${it.start}</span><span class="what">Intervalo até ${it.end}</span></div>`;
     if (it.kind === "block") return `<button class="tl-row blk" data-block="${it.b.id}"><span class="tm">${it.b.allDay ? "Dia" : it.start}</span><span class="what"><b>${U.esc(it.b.reason)}</b><small>${it.b.allDay ? "o dia todo" : `fechado até ${it.end}`}</small></span></button>`;
     const a = it.a;
@@ -87,7 +89,7 @@ function bindDayNav(root, redraw) {
 
 function bindTimeline(root, redraw, { ownerMode }) {
   root.querySelectorAll("[data-appt]").forEach((el) => (el.onclick = () => apptSheet(S.data.appts.find((a) => a.id === el.dataset.appt), redraw, { ownerMode })));
-  root.querySelectorAll("[data-free]").forEach((el) => (el.onclick = () => { const [bid, start] = el.dataset.free.split("|"); bookSheet({ barberId: bid, date: S.date, start }, redraw, { ownerMode }); }));
+  root.querySelectorAll("[data-free]").forEach((el) => (el.onclick = () => { if (!can("encaixar")) return; const [bid, start] = el.dataset.free.split("|"); bookSheet({ barberId: bid, date: S.date, start }, redraw, { ownerMode }); }));
   root.querySelectorAll("[data-block]").forEach((el) => (el.onclick = () => blockInfoSheet(S.data.blocks.find((b) => b.id === el.dataset.block), redraw)));
 }
 
@@ -99,8 +101,7 @@ function apptSheet(a, redraw, { ownerMode }) {
   if (a.status === "marcado") {
     if (isToday) acts.push(btn("start", "Iniciar atendimento"));
     acts.push(btn("finish", "Finalizar sem cronômetro", "ghost"));
-    acts.push(btn("noshow", "Cliente faltou", "ghost"));
-    acts.push(btn("cancel", "Cancelar horário", "danger"));
+    if (can("cancelar")) { acts.push(btn("noshow", "Cliente faltou", "ghost")); acts.push(btn("cancel", "Cancelar horário", "danger")); }
   } else if (a.status === "em_atendimento") {
     acts.push(btn("finish", "Finalizar atendimento"));
     acts.push(btn("undo", "Desfazer início", "ghost"));
@@ -119,9 +120,9 @@ function apptSheet(a, redraw, { ownerMode }) {
     ${a.status === "em_atendimento" && a.startedAt ? `<div class="timer" id="timer"></div>` : ""}
     ${a.planFlag ? `<div class="alert red">${a.planFlag === "atrasado" ? "PIX ATRASADO: a mensalidade venceu dia 8. Pode atender e lembrar o cliente." : "Plano pausado por falta de pagamento: o corte sai como avulso."}</div>` : ""}
     <div class="stack">${acts.join("")}
-      ${["marcado", "em_atendimento"].includes(a.status) ? `<button class="btn ghost block" data-x="svc">Trocar serviço / acrescentar</button>` : ""}
-      ${a.status === "marcado" ? `<button class="btn ghost block" data-x="transfer">${ownerMode ? "Passar para outro barbeiro" : "Pedir para um colega atender"}</button>` : ""}
-      ${["em_atendimento", "atendido"].includes(a.status) && a.clientId && U.sellSheet ? `<button class="btn ghost block" data-x="sell">Registrar venda para este cliente</button>` : ""}
+      ${["marcado", "em_atendimento"].includes(a.status) && can("trocarServico") ? `<button class="btn ghost block" data-x="svc">Trocar serviço / acrescentar</button>` : ""}
+      ${a.status === "marcado" && (ownerMode || can("transferir")) ? `<button class="btn ghost block" data-x="transfer">${ownerMode ? "Passar para outro barbeiro" : "Pedir para um colega atender"}</button>` : ""}
+      ${["em_atendimento", "atendido"].includes(a.status) && a.clientId && U.sellSheet && can("vender") ? `<button class="btn ghost block" data-x="sell">Registrar venda para este cliente</button>` : ""}
       ${a.clientPhone ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(a.clientPhone, `Olá, ${a.clientName.split(" ")[0]}! `)}">Chamar no WhatsApp</a>` : ""}
     </div>`);
   const tm = sh.querySelector("#timer");
@@ -182,13 +183,13 @@ function blockInfoSheet(b, redraw) {
 function drinkAlerts(appts, owner = false) {
   const list = appts.filter((a) => a.drinkOrder?.status === "pedido");
   return list.map((a) => `<div class="alert green"><b>🥤 ${U.esc(a.clientName.split(" ")[0])} pediu: ${a.drinkOrder.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")}</b> <small>(${U.brl(a.drinkOrder.total)}${owner && a.barberName ? ` · com ${U.esc(a.barberName)}` : ""})</small>
-    <div class="toolbar" style="margin:8px 0 0">${owner ? `<small style="flex:1">O barbeiro foi avisado no celular dele.</small>` : `<button class="btn small" data-dk="${a.id}">Levar e registrar venda</button>`}<button class="btn small ghost" data-dkx="${a.id}">Dispensar</button></div></div>`).join("");
+    <div class="toolbar" style="margin:8px 0 0">${can("vender") ? `<button class="btn small" data-dk="${a.id}">${owner ? "Registrar venda" : "Levar e registrar venda"}</button>` : ""}<button class="btn small ghost" data-dkx="${a.id}">Dispensar</button></div></div>`).join("");
 }
 function bindDrinkAlerts(root, appts, redraw) {
   root.querySelectorAll("[data-dk]").forEach((b) => (b.onclick = () => {
     const a = appts.find((x) => x.id === b.dataset.dk); if (!a || !U.sellSheet) return;
     const cart = {}; for (const i of a.drinkOrder.items) cart[i.id] = (cart[i.id] || 0) + i.qty;
-    U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id }, cart, redraw);
+    U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id }, cart, redraw, a.barberId);
   }));
   root.querySelectorAll("[data-dkx]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Toque de novo para dispensar"; return; }
@@ -206,7 +207,7 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     ${done ? `<p class="note" style="margin:0">Para um atendimento que já aconteceu e não foi marcado. Entra na comissão, mas não conta no tempo médio.</p>` : ""}
     <div><label>Cliente<input id="cq" placeholder="Digite o nome ou o celular"></label>
       <div id="cres" class="pick-list"></div>
-      <div id="cbtns" class="two" style="margin-top:6px"><button type="button" class="btn small ghost" id="cnew0">+ Cliente novo</button><button type="button" class="btn small ghost" id="cwalk">Sem cadastro (só o nome)</button></div>
+      <div id="cbtns" class="two" style="margin-top:6px">${can("cadastrar") ? `<button type="button" class="btn small ghost" id="cnew0">+ Cliente novo</button>` : ""}${can("semCadastro") ? `<button type="button" class="btn small ghost" id="cwalk">Sem cadastro (só o nome)</button>` : ""}</div>
       <div id="csel"></div></div>
     <fieldset class="svc"><legend>Serviço</legend>${info.services.map((s) => `<label class="check"><input type="checkbox" name="svc" value="${s.id}"> ${U.esc(s.name)} <small>${s.dur} min · ${U.brl(s.price)}</small></label>`).join("")}</fieldset>
     <div class="two">
@@ -249,9 +250,9 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
         const { clients } = await U.api("GET", `/agenda/clients?q=${encodeURIComponent(term)}`);
         if (cq.value.trim() !== term) return;
         cres.innerHTML = (clients.length ? "" : `<span class="note">Nenhum cliente com esse nome.</span>`) + clients.map((c) => `<button type="button" class="pick" data-c="${c.id}"><b>${U.esc(c.name)}</b><small>${U.esc(c.planName)} · ${U.esc(c.phoneLabel)}</small></button>`).join("")
-          + `<button type="button" class="pick new" id="cnew">+ Cadastrar “${U.esc(term)}” como cliente novo</button>`;
+          + (can("cadastrar") ? `<button type="button" class="pick new" id="cnew">+ Cadastrar “${U.esc(term)}” como cliente novo</button>` : "");
         cres.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { st.client = clients.find((c) => c.id === b.dataset.c); drawClient(); }));
-        cres.querySelector("#cnew").onclick = () => newClientInline(term);
+        const cn = cres.querySelector("#cnew"); if (cn) cn.onclick = () => newClientInline(term);
       } catch (e) { cres.innerHTML = ""; U.toast(e.message); }
     }, 250);
   };
@@ -280,8 +281,8 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     cres.querySelector("#wsave").onclick = use; noEnter(cres.querySelector("#wn"), use);
     cres.querySelector("#wn").focus();
   };
-  cbtns.querySelector("#cnew0").onclick = () => newClientInline(cq.value.trim());
-  cbtns.querySelector("#cwalk").onclick = () => walkinInline(cq.value.trim());
+  const cn0 = cbtns.querySelector("#cnew0"); if (cn0) cn0.onclick = () => newClientInline(cq.value.trim());
+  const cw0 = cbtns.querySelector("#cwalk"); if (cw0) cw0.onclick = () => walkinInline(cq.value.trim());
 
   const selected = () => [...f.querySelectorAll("[name=svc]:checked")].map((i) => i.value);
   const summary = () => {
@@ -403,7 +404,7 @@ async function renderBarber(me) {
     <div class="wrap with-tabs">${inner}</div>
     <nav class="tabs" aria-label="Menu do barbeiro">
       <a href="/barbeiro" data-go class="${tab === "agenda" ? "on" : ""}"><span>📅</span>Agenda</a>
-      <a href="/barbeiro/vender" data-go class="${tab === "vender" ? "on" : ""}"><span>🥤</span>Vender</a>
+      ${can("vender") ? `<a href="/barbeiro/vender" data-go class="${tab === "vender" ? "on" : ""}"><span>🥤</span>Vender</a>` : ""}
       <a href="/barbeiro/comissao" data-go class="${tab === "comissao" ? "on" : ""}"><span>💰</span>Comissão</a>
       <a href="/barbeiro/horario" data-go class="${tab === "horario" ? "on" : ""}"><span>🕘</span>Horário</a>
     </nav>`;
@@ -411,18 +412,19 @@ async function renderBarber(me) {
   // barbeiro também recebe avisos (recados do dono): pergunta 1 vez por dia até ligar, sem pontos
   setTimeout(() => pushPrompt(U, 1, "Ligue os avisos no celular para receber na hora os recados da barbearia."), 1200);
   if (tab === "recado") return noticePage(shell, location.pathname.split("/")[3] || "");
+  if (tab === "vender" && !can("vender")) { U.$app.innerHTML = shell(`<div class="alert">O dono desligou a venda pelo app do barbeiro.</div>`); return; }
   if (tab === "vender") { U.$app.innerHTML = shell(`<div id="sellbox"></div>`); return U.sellPage(document.getElementById("sellbox"), me); }
   if (tab === "comissao") { U.$app.innerHTML = shell(`<div id="cmbox"></div>`); return U.commissionPage(document.getElementById("cmbox"), me); }
   if (tab === "horario") {
     const r = await U.api("GET", "/agenda/my-hours");
     U.$app.innerHTML = shell(`<h2 style="margin:6px 0 4px">Meu horário de trabalho</h2>
       <p class="note" style="margin-top:0">${r.canEdit ? "Os clientes só veem horários livres dentro do seu expediente. Ao salvar, o dono recebe um aviso." : "Quem ajusta o seu horário é o dono. Para mudar, fale com ele."}</p>
-      <div class="card"><div class="label">Fechar só um horário</div><p class="note" style="margin:4px 0 8px">Igreja, faculdade, médico, folga num dia: fecha só aquele período, sem mudar o expediente abaixo.</p>
-        <button class="btn block ghost" id="blk">Fechar um horário</button></div>
-      <div class="card">${hoursEditor(r.hours)}</div>
+      ${can("fechar") ? `<div class="card"><div class="label">Fechar só um horário</div><p class="note" style="margin:4px 0 8px">Igreja, faculdade, médico, folga num dia: fecha só aquele período, sem mudar o expediente abaixo.</p>
+        <button class="btn block ghost" id="blk">Fechar um horário</button></div>` : ""}
+      <div class="card" id="hrsCard">${hoursEditor(r.hours)}</div>
       ${r.canEdit ? `<button class="btn block" id="save">Salvar meu horário</button>` : ""}`);
-    U.$app.querySelector("#blk").onclick = async () => { await loadInfo(); blockSheet(async () => {}, { ownerMode: false }); };
-    const card = U.$app.querySelectorAll(".card")[1];
+    const bk = U.$app.querySelector("#blk"); if (bk) bk.onclick = async () => { await loadInfo(); blockSheet(async () => {}, { ownerMode: false }); };
+    const card = U.$app.querySelector("#hrsCard");
     bindHours(card);
     if (!r.canEdit) card.querySelectorAll("input").forEach((i) => (i.disabled = true));
     const sv = U.$app.querySelector("#save");
@@ -446,18 +448,19 @@ async function renderBarber(me) {
         : next ? `<div class="alert"><b>Próximo: ${next.start} · ${U.esc(next.clientName)}</b><br><small>${U.esc(next.serviceNames)}</small></div>` : ""}
       <div class="counts"><span><b>${myAppts.length}</b> marcados</span><span><b>${myAppts.filter((a) => a.status === "atendido").length}</b> atendidos</span><span><b>${myAppts.filter((a) => a.status === "falta").length}</b> faltas</span></div>
       <div class="toolbar">
-        <button class="btn small" id="enc">+ Encaixar</button>
-        <button class="btn small ghost" id="blk">Fechar horário</button>
-        <button class="btn small ghost" id="done">Registrar atendimento feito</button>
+        ${can("encaixar") ? `<button class="btn small" id="enc">+ Encaixar</button>` : ""}
+        ${can("fechar") ? `<button class="btn small ghost" id="blk">Fechar horário</button>` : ""}
+        ${can("registrar") ? `<button class="btn small ghost" id="done">Registrar atendimento feito</button>` : ""}
       </div>
       ${dayTimeline(mine, d)}`);
     bindDayNav(U.$app, redraw);
     bindDrinkAlerts(U.$app, myAppts, redraw);
     bindTimeline(U.$app, redraw, { ownerMode: false });
     U.$app.querySelectorAll("[data-tr]").forEach((b) => (b.onclick = async () => { const [dd, id, ok] = b.dataset.tr.split("|"); try { await U.api("POST", `/staff/transfer-answer/${dd}/${id}`, { accept: ok === "1" }); U.toast(ok === "1" ? "Aceito: o cliente agora é seu." : "Recusado."); redraw(); } catch (e) { U.toast(e.message); } }));
-    U.$app.querySelector("#enc").onclick = () => bookSheet({ date: S.date }, redraw, { ownerMode: false });
-    U.$app.querySelector("#blk").onclick = () => blockSheet(redraw, { ownerMode: false });
-    U.$app.querySelector("#done").onclick = () => bookSheet({ date: S.date < d.today ? S.date : d.today }, redraw, { ownerMode: false, done: true });
+    const q$ = (id) => U.$app.querySelector(id);
+    if (q$("#enc")) q$("#enc").onclick = () => bookSheet({ date: S.date }, redraw, { ownerMode: false });
+    if (q$("#blk")) q$("#blk").onclick = () => blockSheet(redraw, { ownerMode: false });
+    if (q$("#done")) q$("#done").onclick = () => bookSheet({ date: S.date < d.today ? S.date : d.today }, redraw, { ownerMode: false, done: true });
   };
   S.redraw = redraw; S.mount = U.$app;
   await redraw();
@@ -662,6 +665,30 @@ async function noticePage(shell, id) {
     </section>`);
     const li = document.getElementById("li");
     if (li) li.onclick = async () => { li.disabled = true; try { await U.api("POST", `/team-notice/${n.id}/read`); r.read = true; U.toast("Obrigado!"); draw(); } catch (e) { li.disabled = false; U.toast(e.message); } };
+  };
+  draw();
+}
+
+// ---------- DONO: permissões do barbeiro ----------
+async function ownerPerms(el) {
+  clearInterval(S.timer); S.mount = null;
+  const [cfg, info] = await Promise.all([U.api("GET", "/admin/agenda-settings"), U.api("GET", "/agenda/info")]);
+  const perms = { ...info.perms };
+  let hours = !!cfg.barberEditsHours;
+  const draw = () => {
+    el.innerHTML = `<h2 class="page-h">Permissões do barbeiro</h2>
+      <p class="note" style="margin-top:0">O que o barbeiro pode fazer no app dele. Desligou aqui, o botão some no celular dele (e o app também recusa). Vale para todos os barbeiros. Você, como dono, continua podendo tudo.</p>
+      <div class="card"><div class="form">
+        ${Object.entries(info.permLabels).map(([k, v]) => `<label class="check"><input type="checkbox" data-p="${k}" ${perms[k] ? "checked" : ""}> ${U.esc(v)}</label>`).join("")}
+        <label class="check"><input type="checkbox" id="ph" ${hours ? "checked" : ""}> Ajustar o próprio horário de trabalho (você recebe aviso)</label>
+      </div></div>
+      <p class="note">Sempre bloqueado para o barbeiro: ver faturamento, comissão dos colegas, valores que cada cliente paga, mudar preços e serviços, mexer em planos e pagamentos.</p>
+      <button class="btn block" id="psave">Salvar permissões</button>`;
+    el.querySelectorAll("[data-p]").forEach((x) => (x.onchange = () => { perms[x.dataset.p] = x.checked; }));
+    el.querySelector("#ph").onchange = (e) => { hours = e.target.checked; };
+    el.querySelector("#psave").onclick = async () => {
+      try { await U.api("PUT", "/admin/agenda-settings", { perms, barberEditsHours: hours }); U.toast("Permissões salvas. O barbeiro vê a mudança ao abrir o app."); } catch (e) { U.toast(e.message); }
+    };
   };
   draw();
 }
