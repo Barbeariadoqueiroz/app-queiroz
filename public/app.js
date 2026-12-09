@@ -455,19 +455,31 @@ async function renderOwner(me) {
   } catch (e) { el.innerHTML = `<div class="alert red">${esc(e.message)}</div>`; }
 }
 
+/** Os avisos entram na tela depois que a agenda carrega (às vezes de novo a cada 2 min),
+ *  então os botões são tratados por um único ouvinte no documento, não um por botão. */
+let alertsBound = false;
+function bindOwnerAlerts() {
+  if (alertsBound) return; alertsBound = true;
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest("[data-reset-send],[data-reset-skip],[data-refund],[data-notice]");
+    if (!b) return;
+    if (b.dataset.resetSend) return sendReset(b.dataset.resetSend, b.dataset.role);
+    if (b.dataset.resetSkip) { await api("DELETE", `/admin/reset-requests/${b.dataset.resetSkip}`).catch(() => {}); return renderOwner(); }
+    if (b.dataset.refund) {
+      if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Toque de novo para confirmar"; return; }
+      b.disabled = true;
+      try { await api("POST", `/admin/refunds/${encodeURIComponent(b.dataset.refund)}/done`); toast("Marcado como devolvido."); renderOwner(); } catch (e) { b.disabled = false; toast(e.message); }
+      return;
+    }
+    if (b.dataset.notice) { await api("DELETE", `/admin/notices/${encodeURIComponent(b.dataset.notice)}`).catch(() => {}); b.closest(".nrow")?.remove(); }
+  });
+}
+
 /** Avisos no topo da agenda: quem esqueceu o código e mudanças feitas pelos barbeiros. */
 function ownerAlerts() {
   const d = OWNER.data;
   const rr = d.resetRequests || [], nt = d.notices || [], rf = d.refunds || [];
-  setTimeout(() => {
-    document.querySelectorAll("[data-reset-send]").forEach((b) => (b.onclick = () => sendReset(b.dataset.resetSend, b.dataset.role)));
-    document.querySelectorAll("[data-reset-skip]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/reset-requests/${b.dataset.resetSkip}`).catch(() => {}); renderOwner(); }));
-    document.querySelectorAll("[data-refund]").forEach((b) => (b.onclick = async () => {
-      if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar: já devolvi"; return; }
-      try { await api("POST", `/admin/refunds/${encodeURIComponent(b.dataset.refund)}/done`); toast("Marcado como devolvido."); renderOwner(); } catch (e) { toast(e.message); }
-    }));
-    document.querySelectorAll("[data-notice]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/notices/${encodeURIComponent(b.dataset.notice)}`).catch(() => {}); b.closest(".nrow").remove(); }));
-  });
+  bindOwnerAlerts();
   const bToday = (d.birthdays || []).filter((x) => x.inDays === 0);
   const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>Fiado a receber: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} possível${d.duplicates.length === 1 ? "" : "is"} cadastro${d.duplicates.length === 1 ? "" : "s"} repetido${d.duplicates.length === 1 ? "" : "s"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
   return `${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
