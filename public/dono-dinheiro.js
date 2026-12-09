@@ -2,7 +2,7 @@ import { photoBox, bindPhotoBoxes } from "/fotos.js?v=1";
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.
 let U;
-export function initDonoDinheiro(ui) { U = ui; return { ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerBarberCommission, clientFiado, ownerPeople }; }
+export function initDonoDinheiro(ui) { U = ui; return { ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerVisits, ownerBarberCommission, clientFiado, ownerPeople }; }
 
 const reais = (c) => (c / 100).toFixed(2).replace(".", ",");
 const cents = (v) => { const n = Number(String(v ?? "").replace(/\./g, "").replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -224,6 +224,40 @@ async function ownerSales(el) {
       <div class="list">${sales.map((s) => `<div class="row" style="padding:10px 14px"><span>${d2(s.date)} ${s.time} · ${U.esc(s.buyerName)} · ${s.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} <small>(${U.esc(s.barberName)}${s.pay === "fiado" ? ", fiado" : ""})</small></span><b>${U.brl(s.total)}</b></div>`).join("") || `<div class="empty">Nenhuma venda nesse período.</div>`}</div>`;
     el.querySelector("#sf").onchange = (e) => { st.from = e.target.value; load(); };
     el.querySelector("#st").onchange = (e) => { st.to = e.target.value; load(); };
+  };
+  await load();
+}
+
+// ---------- Atendimentos: assinantes, cadastrados e sem cadastro ----------
+async function ownerVisits(el) {
+  const t = todayISO(); const ym = t.slice(0, 7);
+  const prev = (() => { const [y, m] = ym.split("-").map(Number); const d = new Date(Date.UTC(y, m - 2, 1)); return d.toISOString().slice(0, 7); })();
+  const lastDay = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+  const presets = { mes: ["Este mês", `${ym}-01`, t], ant: ["Mês passado", `${prev}-01`, lastDay(prev)], ano: ["Este ano", `${t.slice(0, 4)}-01-01`, t] };
+  const st = { p: "mes", from: presets.mes[1], to: presets.mes[2] };
+  const MN = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const load = async () => {
+    el.innerHTML = `<h2 class="page-h">Atendimentos</h2><div class="loading">Carregando…</div>`;
+    let r; try { r = await U.api("GET", `/admin/atendimentos?from=${st.from}&to=${st.to}`); } catch (e) { el.innerHTML = `<h2 class="page-h">Atendimentos</h2><div class="alert red">${U.esc(e.message)}</div>`; return; }
+    const all = r.tot.plano.n + r.tot.cadastrado.n + r.tot.sem.n;
+    const pc = (n) => (all ? Math.round((n * 100) / all) : 0);
+    const cell = (x) => `${x.n}${x.v ? ` <small>· ${U.brl(x.v)}</small>` : ""}`;
+    el.innerHTML = `<h2 class="page-h">Atendimentos</h2>
+      <p class="note" style="margin-top:0">Só atendimentos finalizados. Sem cadastro = marcado só com o nome, sem ficha.</p>
+      <div class="chips-pick" style="margin-bottom:8px">${Object.entries(presets).map(([k, v]) => `<button class="chip ${st.p === k ? "" : "off"}" data-p="${k}">${v[0]}</button>`).join("")}<button class="chip ${st.p === "livre" ? "" : "off"}" data-p="livre">Escolher datas</button></div>
+      ${st.p === "livre" ? `<div class="card"><div class="form"><div class="two"><label>De<input type="date" id="vf" value="${st.from}"></label><label>Até<input type="date" id="vt" value="${st.to}"></label></div></div></div>` : ""}
+      <div class="tiles"><div class="tile" style="cursor:default"><b>${all}</b><span>Atendimentos</span></div>
+        <div class="tile" style="cursor:default"><b>${r.tot.plano.n}</b><span>Assinantes (${pc(r.tot.plano.n)}%)</span></div>
+        <div class="tile" style="cursor:default"><b>${r.tot.cadastrado.n}</b><span>Avulsos cadastrados (${pc(r.tot.cadastrado.n)}%) · ${U.brl(r.tot.cadastrado.v)}</span></div>
+        <div class="tile" style="cursor:default"><b>${r.tot.sem.n}</b><span>Sem cadastro (${pc(r.tot.sem.n)}%) · ${U.brl(r.tot.sem.v)}</span></div></div>
+      ${r.byBarber.length ? `<div class="card"><div class="label">Por barbeiro</div>${r.byBarber.map((b) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(b.name)}</b><br><small>Assinantes ${b.plano.n} · Cadastrados ${cell(b.cadastrado)} · Sem cadastro ${cell(b.sem)}</small></span><b>${b.plano.n + b.cadastrado.n + b.sem.n}</b></div>`).join("")}</div>` : ""}
+      ${r.byMonth.length > 1 ? `<div class="card"><div class="label">Mês a mês</div>${r.byMonth.map((m) => `<div class="row"><span>${MN[Number(m.month.slice(5)) - 1]}/${m.month.slice(2, 4)}</span><small>Assin. ${m.plano} · Cadastr. ${m.cadastrado} · Sem cad. ${m.sem}</small></div>`).join("")}</div>` : ""}
+      <div class="card"><div class="label">Quem veio sem cadastro</div>
+        ${r.walkins.map((w) => `<div class="row"><span>${U.esc(w.name)} <small>· última vez ${d2(w.last)}</small></span><span>${w.n}× ${w.v ? `<small>${U.brl(w.v)}</small>` : ""}</span></div>`).join("") || `<p class="note">Ninguém sem cadastro nesse período.</p>`}
+        ${r.walkins.some((w) => w.n >= 2) ? `<p class="note" style="margin:6px 0 0">Quem voltou 2 vezes ou mais é um bom candidato a cadastrar (e a virar assinante).</p>` : ""}</div>`;
+    el.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { st.p = b.dataset.p; if (presets[st.p]) { st.from = presets[st.p][1]; st.to = presets[st.p][2]; } load(); }));
+    const vf = el.querySelector("#vf"), vt = el.querySelector("#vt");
+    if (vf) { vf.onchange = () => { st.from = vf.value; load(); }; vt.onchange = () => { st.to = vt.value; load(); }; }
   };
   await load();
 }

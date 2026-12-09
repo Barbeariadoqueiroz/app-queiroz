@@ -187,6 +187,7 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     ${done ? `<p class="note" style="margin:0">Para um atendimento que já aconteceu e não foi marcado. Entra na comissão, mas não conta no tempo médio.</p>` : ""}
     <div><label>Cliente<input id="cq" placeholder="Digite o nome ou o celular"></label>
       <div id="cres" class="pick-list"></div>
+      <div id="cbtns" class="two" style="margin-top:6px"><button type="button" class="btn small ghost" id="cnew0">+ Cliente novo</button><button type="button" class="btn small ghost" id="cwalk">Sem cadastro (só o nome)</button></div>
       <div id="csel"></div></div>
     <fieldset class="svc"><legend>Serviço</legend>${info.services.map((s) => `<label class="check"><input type="checkbox" name="svc" value="${s.id}"> ${U.esc(s.name)} <small>${s.dur} min · ${U.brl(s.price)}</small></label>`).join("")}</fieldset>
     <div class="two">
@@ -204,13 +205,16 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     <button class="btn block" type="submit">${done ? "Registrar" : "Marcar horário"}</button>
   </form>`);
   const f = sh.querySelector("#bf");
-  const cq = sh.querySelector("#cq"), cres = sh.querySelector("#cres"), csel = sh.querySelector("#csel");
+  const cq = sh.querySelector("#cq"), cres = sh.querySelector("#cres"), csel = sh.querySelector("#csel"), cbtns = sh.querySelector("#cbtns");
+  // Enter no teclado do celular não pode enviar o formulário enquanto escolhe o cliente
+  const noEnter = (inp, fn) => inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); fn && fn(); } });
+  noEnter(cq);
 
   const drawClient = () => {
     if (st.client) {
-      cq.parentElement.hidden = true; cres.innerHTML = "";
-      csel.innerHTML = `<div class="picked"><div><b>${U.esc(st.client.name)}</b><small>${U.esc(st.client.planName)} · ${U.esc(st.client.phoneLabel)}</small></div><button type="button" class="btn small ghost" id="cx">Trocar</button></div>`;
-      csel.querySelector("#cx").onclick = () => { st.client = null; cq.parentElement.hidden = false; csel.innerHTML = ""; cq.focus(); };
+      cq.parentElement.hidden = true; cres.innerHTML = ""; cbtns.hidden = true;
+      csel.innerHTML = `<div class="picked"><div><b>${U.esc(st.client.name)}</b><small>${st.client.walkin ? "Sem cadastro · não entra em ficha nem pontos" : `${U.esc(st.client.planName)} · ${U.esc(st.client.phoneLabel)}`}</small></div><button type="button" class="btn small ghost" id="cx">Trocar</button></div>`;
+      csel.querySelector("#cx").onclick = () => { st.client = null; cq.parentElement.hidden = false; cbtns.hidden = false; csel.innerHTML = ""; cq.focus(); };
       if (st.client.plan && st.client.plan !== "nenhum") f.payment.value = "plano";
     }
     sh.querySelector("#trocoL").hidden = f.payment.value !== "dinheiro";
@@ -220,28 +224,45 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     clearTimeout(qt);
     const term = cq.value.trim();
     if (term.length < 2) { cres.innerHTML = ""; return; }
+    cres.innerHTML = `<span class="note">Procurando…</span>`;
     qt = setTimeout(async () => {
       try {
         const { clients } = await U.api("GET", `/agenda/clients?q=${encodeURIComponent(term)}`);
-        cres.innerHTML = clients.map((c) => `<button type="button" class="pick" data-c="${c.id}"><b>${U.esc(c.name)}</b><small>${U.esc(c.planName)} · ${U.esc(c.phoneLabel)}</small></button>`).join("")
+        if (cq.value.trim() !== term) return;
+        cres.innerHTML = (clients.length ? "" : `<span class="note">Nenhum cliente com esse nome.</span>`) + clients.map((c) => `<button type="button" class="pick" data-c="${c.id}"><b>${U.esc(c.name)}</b><small>${U.esc(c.planName)} · ${U.esc(c.phoneLabel)}</small></button>`).join("")
           + `<button type="button" class="pick new" id="cnew">+ Cadastrar “${U.esc(term)}” como cliente novo</button>`;
         cres.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { st.client = clients.find((c) => c.id === b.dataset.c); drawClient(); }));
         cres.querySelector("#cnew").onclick = () => newClientInline(term);
-      } catch (e) { U.toast(e.message); }
+      } catch (e) { cres.innerHTML = ""; U.toast(e.message); }
     }, 250);
   };
   const newClientInline = (name) => {
+    cbtns.hidden = true;
     cres.innerHTML = `<div class="card" style="margin:8px 0"><div class="form">
       <p class="note" style="margin:0">Já procurou pelo nome? Assim não fica cadastro repetido. Se a pessoa não tem celular, deixe em branco.</p>
       <label>Nome completo<input id="nn" value="${U.esc(name)}"></label>
       <label>Celular (opcional)<input id="np" type="tel" inputmode="tel" placeholder="(21) 99999-9999"></label>
       <button type="button" class="btn small" id="nsave">Cadastrar e usar</button></div></div>`;
     const np = cres.querySelector("#np"); np.oninput = () => (np.value = U.maskPhone(np.value));
-    cres.querySelector("#nsave").onclick = async () => {
-      try { const r = await U.api("POST", "/agenda/clients", { name: cres.querySelector("#nn").value, phone: np.value }); st.client = { ...r.client, plan: "nenhum" }; drawClient(); }
+    const save = async () => {
+      try { const r = await U.api("POST", "/agenda/clients", { name: cres.querySelector("#nn").value, phone: np.value }); st.client = { ...r.client, plan: "nenhum" }; drawClient(); U.toast("Cliente cadastrado."); }
       catch (e) { U.toast(e.message); }
     };
+    cres.querySelector("#nsave").onclick = save; noEnter(cres.querySelector("#nn"), save); noEnter(np, save);
+    cres.querySelector("#nn").focus();
   };
+  const walkinInline = (name) => {
+    cbtns.hidden = true;
+    cres.innerHTML = `<div class="card" style="margin:8px 0"><div class="form">
+      <p class="note" style="margin:0">Para quem não quer cadastro. O horário fica na agenda e conta na comissão, mas não cria ficha, não ganha pontos e não recebe avisos.</p>
+      <label>Nome<input id="wn" value="${U.esc(name)}" placeholder="ex.: Seu Antônio"></label>
+      <button type="button" class="btn small" id="wsave">Usar este nome</button></div></div>`;
+    const use = () => { const n = cres.querySelector("#wn").value.trim(); if (n.length < 2) return U.toast("Digite o nome."); st.client = { id: null, name: n, walkin: true, plan: "nenhum" }; if (f.payment.value === "plano") f.payment.value = "dinheiro"; drawClient(); summary(); };
+    cres.querySelector("#wsave").onclick = use; noEnter(cres.querySelector("#wn"), use);
+    cres.querySelector("#wn").focus();
+  };
+  cbtns.querySelector("#cnew0").onclick = () => newClientInline(cq.value.trim());
+  cbtns.querySelector("#cwalk").onclick = () => walkinInline(cq.value.trim());
 
   const selected = () => [...f.querySelectorAll("[name=svc]:checked")].map((i) => i.value);
   const summary = () => {
@@ -279,10 +300,11 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     if (!st.client) return U.toast("Escolha o cliente.");
     if (!selected().length) return U.toast("Escolha o serviço.");
     if (!start) return U.toast("Escolha o horário.");
+    if (st.client.walkin && f.payment.value === "plano") return U.toast("Sem cadastro não tem plano. Escolha outra forma de pagamento.");
     const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
     try {
       await U.api("POST", "/agenda/appts", {
-        date: f.date.value, start, services: selected(), clientId: st.client.id, barberId: ownerMode ? f.barber.value : undefined,
+        date: f.date.value, start, services: selected(), clientId: st.client.id || undefined, clientName: st.client.walkin ? st.client.name : undefined, barberId: ownerMode ? f.barber.value : undefined,
         payment: f.payment.value, troco: f.payment.value === "dinheiro" ? f.troco.value : "", note: f.note.value, done,
       });
       U.toast(done ? "Atendimento registrado." : `Marcado: ${st.client.name.split(" ")[0]} às ${start}.`);
@@ -299,7 +321,7 @@ function blockSheet(redraw, { ownerMode }) {
     <div class="chips-pick">${["Almoço", "Igreja", "Faculdade", "Médico", "Folga", "Compromisso"].map((r) => `<button type="button" class="chip off" data-r="${r}">${r}</button>`).join("")}</div>
     <label>Motivo<input name="reason" placeholder="ex.: Igreja" maxlength="60"></label>
     ${ownerMode ? `<label>Barbeiro<select name="barber">${info.barbers.map((b) => `<option value="${b.id}">${U.esc(b.name)}</option>`).join("")}</select></label>` : ""}
-    <label>Dia<input type="date" name="date" value="${S.date < info.today ? info.today : S.date}" min="${info.today}"></label>
+    <label>Dia<input type="date" name="date" value="${S.date && S.date >= info.today ? S.date : info.today}" min="${info.today}"></label>
     <label class="check"><input type="checkbox" name="allDay"> O dia todo</label>
     <div class="two" id="hrs"><label>Das<input type="time" name="start" value="12:00" step="300"></label><label>Até<input type="time" name="end" value="13:00" step="300"></label></div>
     <label>Repetir<select name="repeat"><option value="1">Só neste dia</option>${[2, 3, 4, 6, 8, 12].map((n) => `<option value="${n}">Toda semana, ${n} semanas</option>`).join("")}</select></label>
@@ -376,10 +398,12 @@ async function renderBarber(me) {
     const r = await U.api("GET", "/agenda/my-hours");
     U.$app.innerHTML = shell(`<h2 style="margin:6px 0 4px">Meu horário de trabalho</h2>
       <p class="note" style="margin-top:0">${r.canEdit ? "Os clientes só veem horários livres dentro do seu expediente. Ao salvar, o dono recebe um aviso." : "Quem ajusta o seu horário é o dono. Para mudar, fale com ele."}</p>
+      <div class="card"><div class="label">Fechar só um horário</div><p class="note" style="margin:4px 0 8px">Igreja, faculdade, médico, folga num dia: fecha só aquele período, sem mudar o expediente abaixo.</p>
+        <button class="btn block ghost" id="blk">Fechar um horário</button></div>
       <div class="card">${hoursEditor(r.hours)}</div>
-      ${r.canEdit ? `<button class="btn block" id="save">Salvar meu horário</button>` : ""}
-      <p class="note">Para fechar só um horário (igreja, faculdade, médico), use “Fechar horário” na Agenda.</p>`);
-    const card = U.$app.querySelector(".card");
+      ${r.canEdit ? `<button class="btn block" id="save">Salvar meu horário</button>` : ""}`);
+    U.$app.querySelector("#blk").onclick = async () => { await loadInfo(); blockSheet(async () => {}, { ownerMode: false }); };
+    const card = U.$app.querySelectorAll(".card")[1];
     bindHours(card);
     if (!r.canEdit) card.querySelectorAll("input").forEach((i) => (i.disabled = true));
     const sv = U.$app.querySelector("#save");
@@ -470,11 +494,12 @@ async function ownerTeam(el) {
     el.innerHTML = `<h2 class="page-h">Barbeiros e horários</h2>
       <div class="card"><label class="check"><input type="checkbox" id="ownerB" ${r.ownerBarber ? "checked" : ""}> <b>Eu também atendo</b></label>
         <p class="note" style="margin:4px 0 0">Ligado, você aparece na agenda como barbeiro, com o seu próprio horário.</p></div>
-      <div class="toolbar"><button class="btn small" id="newB">+ Novo barbeiro</button></div>
+      <div class="toolbar"><button class="btn small" id="newB">+ Novo barbeiro</button><button class="btn small ghost" id="blkT">Fechar um horário (igreja, folga…)</button></div>
       <div class="list">${r.team.length ? r.team.map((b) => `<button class="item" data-b="${b.id}"><div class="who"><b>${U.esc(b.name)}${b.role === "dono" ? " (você)" : ""}</b>
         <small>${U.esc(b.phoneLabel)} · ${[1, 2, 3, 4, 5, 6, 0].filter((d) => b.hours[d]).map((d) => WD3[d]).join(", ") || "sem dias"}${b.role === "barbeiro" && !b.hasPin ? " · ainda não entrou no app" : ""}</small></div>
         ${b.active ? "" : `<span class="chip off">Desativado</span>`}</button>`).join("") : `<div class="empty">Nenhum barbeiro cadastrado.</div>`}</div>
       <p class="note">O barbeiro entra com o celular e um código de 4 números, pelo link que você manda no WhatsApp. Ele vê só a agenda dele; nada de faturamento.</p>`;
+    el.querySelector("#blkT").onclick = async () => { await loadInfo(true); if (!S.info.barbers.length) return U.toast("Cadastre um barbeiro primeiro."); blockSheet(async () => {}, { ownerMode: true }); };
     el.querySelector("#ownerB").onchange = async (e) => { try { await U.api("POST", "/admin/team/me", { barber: e.target.checked }); U.toast("Salvo."); draw(); } catch (err) { U.toast(err.message); } };
     el.querySelector("#newB").onclick = () => barberSheet(null, draw);
     el.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => barberSheet(r.team.find((x) => x.id === b.dataset.b), draw)));
