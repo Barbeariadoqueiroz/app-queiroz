@@ -139,6 +139,7 @@ function renderLogin(errorMsg = "") {
       <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" required></label>
       <label>Código de 4 números<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••" required></label>
       <button class="btn block" type="submit">Entrar</button>
+      ${CONFIG.previewSetup ? `<a class="btn ghost block" href="${esc(CONFIG.previewSetup)}" data-go>Prévia: criar o acesso do dono</a>` : ""}
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <button class="link" type="button" id="help">Primeiro acesso?</button>
         <button class="link" type="button" id="forgot">Esqueci meu código</button>
