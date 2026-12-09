@@ -1,5 +1,6 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=5";
+import { initAgenda } from "/agenda.js?v=1";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -85,6 +86,13 @@ document.addEventListener("click", async (e) => {
   if (e.target.closest("[data-act=logout]")) { await api("POST", "/logout").catch(() => {}); go("/entrar", true); }
 });
 
+const homeFor = (role) => (role === "dono" ? "/painel" : role === "barbeiro" ? "/barbeiro" : "/app");
+let ME = null;
+const AG = initAgenda({
+  api, esc, brl, toast, wa, maskPhone, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s),
+  $app, me: () => ME?.user || {}, plans: () => CONFIG.plans,
+});
+
 // ---------- roteamento ----------
 async function render() {
   const p = location.pathname;
@@ -95,7 +103,9 @@ async function render() {
     if (p === "/retorno") return renderReturn();
     let me;
     try { me = await api("GET", "/me"); } catch (e) { if (e.status === 401) return go("/entrar", true); throw e; }
-    if (me.user.role === "dono") { if (p !== "/painel") history.replaceState({}, "", "/painel"); return renderOwner(me); }
+    ME = me;
+    if (me.user.role === "dono") { if (!p.startsWith("/painel")) history.replaceState({}, "", "/painel"); return renderOwner(me); }
+    if (me.user.role === "barbeiro") { if (!p.startsWith("/barbeiro")) history.replaceState({}, "", "/barbeiro"); return AG.renderBarber(me); }
     if (p !== "/app") history.replaceState({}, "", "/app");
     if (me.needsBirthDate) return renderBirth(me.user);
     return renderClient(me);
@@ -136,7 +146,7 @@ function renderLogin(errorMsg = "") {
     const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
     try {
       const r = await api("POST", "/login", { phone: f.phone.value, pin: f.pin.value });
-      go(r.role === "dono" ? "/painel" : "/app", true);
+      go(homeFor(r.role), true);
     } catch (err) { renderLogin(err.message); }
   };
 }
@@ -247,7 +257,7 @@ async function renderAccess(token) {
   const draw = (err = "") => {
     $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
       <h1>${info.setup ? "Acesso do dono" : `Olá, ${esc(info.name)}!`}</h1>
-      <p class="sub">${info.setup ? "Cadastre seu nome, celular e um código." : "Crie um código de 4 números e informe sua data de nascimento para liberar o app."}</p>
+      <p class="sub">${info.setup ? "Cadastre seu nome, celular e um código." : info.needsBirthDate ? "Crie um código de 4 números e informe sua data de nascimento para liberar o app." : "Crie um código de 4 números para entrar no app."}</p>
       <form id="f" novalidate>
         ${err ? `<div class="err">${esc(err)}</div>` : ""}
         ${info.setup ? `<label>Seu nome<input name="name" autocomplete="name" required></label>
@@ -269,7 +279,7 @@ async function renderAccess(token) {
         const r = await api("POST", `/access/${encodeURIComponent(token)}`, { pin: f.pin.value, name: f.name?.value, phone: f.phone?.value, birthDate: f.birth?.value });
         toast("Pronto! Guarde seu código.");
         if (r.recoveryCodes) return showRecoveryCodes(r.recoveryCodes, () => go("/painel", true));
-        go(r.role === "dono" ? "/painel" : "/app", true);
+        go(homeFor(r.role), true);
       } catch (err) { draw(err.message); }
     };
   };
@@ -370,10 +380,79 @@ const FILTERS = {
 
 async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
 
+const OWNER_MENU = [
+  ["Dia a dia", [["", "Agenda do dia"]]],
+  ["Clientes", [["clientes", "Clientes e mensalidades"]]],
+  ["Equipe", [["equipe", "Barbeiros e horários"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["horario", "Horário da barbearia"], ["mensagens", "Mensagens"]]],
+];
+const ownerSection = () => location.pathname.split("/")[2] || "";
+
+function ownerShell(inner) {
+  const sec = ownerSection();
+  const d = OWNER.data;
+  return `<header class="top"><button class="menu-btn" data-act="menu" aria-label="Abrir menu">☰</button><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>Painel do dono${d ? ` · hoje ${esc(d.today)}` : ""}</span></div>${themeButton()}<button data-act="logout">Sair</button></header>
+  <div class="owner-layout"><nav class="side" id="side" aria-label="Menu do dono"><div class="side-in">
+    ${OWNER_MENU.map(([g, items]) => `<div class="side-g">${esc(g)}</div>${items.map(([k, label]) => `<a href="/painel${k ? "/" + k : ""}" data-go class="${sec === k ? "on" : ""}">${esc(label)}</a>`).join("")}`).join("")}
+  </div></nav><div class="side-bg" data-act="menu-close"></div>
+  <div class="owner-main" id="om">${inner}</div></div>`;
+}
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-act=menu]")) document.body.classList.toggle("menu-open");
+  else if (e.target.closest("[data-act=menu-close]") || e.target.closest(".side a")) document.body.classList.remove("menu-open");
+});
+
 async function renderOwner(me) {
   if (me) OWNER.me = me.user;
   await loadOwner();
-  drawOwner();
+  const sec = ownerSection();
+  if (sec === "clientes") return drawOwner();
+  $app.innerHTML = ownerShell(`<div class="loading" style="padding:20vh 0">Carregando…</div>`);
+  const el = document.getElementById("om");
+  try {
+    if (sec === "") return await AG.ownerAgenda(el, ownerAlerts());
+    if (sec === "equipe") return await AG.ownerTeam(el);
+    if (sec === "servicos") return await AG.ownerServices(el);
+    if (sec === "horario") return await AG.ownerShop(el);
+    if (sec === "mensagens") {
+      el.innerHTML = `<h2 class="page-h">Mensagens</h2><p class="note">Textos do WhatsApp e dos avisos, com os códigos {cliente}, {valor} e outros.</p><button class="btn" id="msgs">Editar mensagens</button>
+        <h3 style="margin:24px 0 8px">Segurança</h3><p class="note">Seus códigos de recuperação: ${OWNER.data.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>`;
+      el.querySelector("#msgs").onclick = messagesSheet;
+      bindNewRecovery(el);
+      return;
+    }
+    go("/painel", true);
+  } catch (e) { el.innerHTML = `<div class="alert red">${esc(e.message)}</div>`; }
+}
+
+/** Avisos no topo da agenda: quem esqueceu o código e mudanças feitas pelos barbeiros. */
+function ownerAlerts() {
+  const d = OWNER.data;
+  const rr = d.resetRequests || [], nt = d.notices || [];
+  setTimeout(() => {
+    document.querySelectorAll("[data-reset-send]").forEach((b) => (b.onclick = () => sendReset(b.dataset.resetSend, b.dataset.role)));
+    document.querySelectorAll("[data-reset-skip]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/reset-requests/${b.dataset.resetSkip}`).catch(() => {}); renderOwner(); }));
+    document.querySelectorAll("[data-notice]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/notices/${encodeURIComponent(b.dataset.notice)}`).catch(() => {}); b.closest(".nrow").remove(); }));
+  });
+  return `${rr.length ? `<div class="alert"><b>${rr.length === 1 ? "1 pessoa esqueceu o código" : `${rr.length} pessoas esqueceram o código`}</b>
+    <div style="display:grid;gap:8px;margin-top:10px">${rr.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:140px">${esc(r.name)}${r.role === "barbeiro" ? " (barbeiro)" : ""} <small style="color:var(--muted)">${esc(r.phoneLabel)}</small></span>
+      <button class="btn small" data-reset-send="${r.id}" data-role="${r.role}">Mandar link novo</button><button class="btn small ghost" data-reset-skip="${r.id}">Ignorar</button></div>`).join("")}</div></div>` : ""}
+  ${nt.length ? `<div class="alert">${nt.map((n) => `<div class="nrow" style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0"><span>${esc(n.text)} <small style="color:var(--muted)">${fmtDate(n.at)}</small></span><button class="btn small ghost" data-notice="${esc(n.key)}">Ok</button></div>`).join("")}</div>` : ""}`;
+}
+
+async function sendReset(id, role) {
+  const w = window.open("", "_blank");
+  try { const r = await api("POST", role === "barbeiro" ? `/admin/team/${id}/access` : `/admin/clients/${id}/access`); if (role === "barbeiro") await api("DELETE", `/admin/reset-requests/${id}`).catch(() => {}); if (w) w.location = r.whatsapp; else location.href = r.whatsapp; await renderOwner(); }
+  catch (err) { if (w) w.close(); toast(err.message); }
+}
+
+function bindNewRecovery(root) {
+  const nrc = root.querySelector("#newrc");
+  if (nrc) nrc.onclick = async (e) => {
+    e.preventDefault();
+    if (nrc.dataset.confirm !== "1") { nrc.dataset.confirm = "1"; nrc.textContent = "confirmar? os antigos deixam de valer"; return; }
+    try { const r = await api("POST", "/admin/recovery-codes"); showRecoveryCodes(r.recoveryCodes, () => renderOwner()); } catch (err) { toast(err.message); }
+  };
 }
 
 const MSG_FOR_STATE = { a_vencer: "pix_a_vencer", vence_hoje: "pix_vence_hoje", atrasado: "pix_atrasado", pausado: "pix_pausado" };
@@ -394,12 +473,12 @@ function drawOwner() {
   const list = d.clients.filter(FILTERS[OWNER.filter]).filter((c) => {
     if (!OWNER.q) return true;
     const q = OWNER.q.toLowerCase(), digits = OWNER.q.replace(/\D/g, "");
-    return c.name.toLowerCase().includes(q) || (digits && c.phone.includes(digits));
+    return c.name.toLowerCase().includes(q) || (digits && (c.phone || "").includes(digits));
   });
   const tile = (key, num, label, red) => `<button class="tile ${red && num ? "red" : ""} ${OWNER.filter === key ? "on" : ""}" data-filter="${key}"><b>${num}</b><span>${label}</span></button>`;
   const cobrar = s.a_vencer + s.vence_hoje + s.atrasado + s.pausado;
-  $app.innerHTML = `${topBar(`Painel do dono · hoje ${d.today}`)}
-  <div class="wrap wide">
+  $app.innerHTML = ownerShell(`<div>
+    <h2 class="page-h">Clientes e mensalidades</h2>
     <div class="tiles">
       ${tile("assinantes", s.assinantes, "Assinantes")}
       ${tile("em_dia", s.em_dia, "Em dia")}
@@ -425,7 +504,7 @@ function drawOwner() {
       ${s.semSexo ? `<button class="chip ${OWNER.filter === "semsexo" ? "" : "off"}" data-filter="semsexo">Sexo a confirmar (${s.semSexo})</button>` : ""}
       <span style="margin-left:auto">Previsto/mês: <b>${esc(s.previstoLabel)}</b></span>
     </div>
-    ${(d.resetRequests || []).length ? `<div class="alert" id="resets"><b>${d.resetRequests.length === 1 ? "1 pessoa esqueceu o código" : `${d.resetRequests.length} pessoas esqueceram o código`}</b>
+    ${false ? `<div class="alert" id="resets"><b>${d.resetRequests.length === 1 ? "1 pessoa esqueceu o código" : `${d.resetRequests.length} pessoas esqueceram o código`}</b>
       <div style="display:grid;gap:8px;margin-top:10px">${d.resetRequests.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:140px">${esc(r.name)} <small style="color:var(--muted)">${esc(r.phoneLabel)}</small></span>
         <button class="btn small" data-reset-send="${r.id}">Mandar link novo</button><button class="btn small ghost" data-reset-skip="${r.id}">Ignorar</button></div>`).join("")}</div></div>` : ""}
     ${OWNER.filter === "cobrar" && list.length ? `<div class="alert">Toque em <b>Lembrar</b> para abrir o WhatsApp com a mensagem pronta. Lembretes combinados: dia 5 e dia 8.</div>` : ""}
@@ -433,13 +512,13 @@ function drawOwner() {
       ${list.length ? list.map((c) => `
         <div class="item" data-id="${c.id}" role="button" tabindex="0">
           <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? "" : " · sem acesso ao app"}</small></div>
-          ${OWNER.filter === "cobrar" ? `<a class="btn small ghost" target="_blank" rel="noopener" data-stop href="${wa(c.phone, reminderText(c))}">Lembrar</a>` : ""}
+          ${OWNER.filter === "cobrar" && c.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" data-stop href="${wa(c.phone, reminderText(c))}">Lembrar</a>` : ""}
           ${chip(c.status.state)}
         </div>`).join("") : `<div class="empty">${d.clients.length ? "Ninguém neste filtro." : "Nenhum assinante ainda. Comece por “Importar lista” ou “+ Novo assinante”."}</div>`}
     </div>
     <p class="note">Seus códigos de recuperação: ${d.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>
     <p class="note">Cartão: o app considera pago todo mês (a InfinitePay não avisa o app sobre o cartão). Se uma cobrança no cartão falhar, abra o cliente e marque “cartão recusado”.</p>
-  </div>`;
+  </div>`);
 
   $app.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = () => { OWNER.filter = OWNER.filter === b.dataset.filter ? "todos" : b.dataset.filter; drawOwner(); }));
   const q = document.getElementById("q");
@@ -447,18 +526,7 @@ function drawOwner() {
   $app.querySelector("[data-act=new]").onclick = () => clientSheet(null);
   $app.querySelector("[data-act=import]").onclick = importSheet;
   $app.querySelector("[data-act=messages]").onclick = messagesSheet;
-  $app.querySelectorAll("[data-reset-send]").forEach((b) => (b.onclick = async () => {
-    const w = window.open("", "_blank");
-    try { const r = await api("POST", `/admin/clients/${b.dataset.resetSend}/access`); if (w) w.location = r.whatsapp; else location.href = r.whatsapp; await refreshOwner(); }
-    catch (err) { if (w) w.close(); toast(err.message); }
-  }));
-  $app.querySelectorAll("[data-reset-skip]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/reset-requests/${b.dataset.resetSkip}`).catch(() => {}); refreshOwner(); }));
-  const nrc = document.getElementById("newrc");
-  if (nrc) nrc.onclick = async (e) => {
-    e.preventDefault();
-    if (nrc.dataset.confirm !== "1") { nrc.dataset.confirm = "1"; nrc.textContent = "confirmar? os antigos deixam de valer"; return; }
-    try { const r = await api("POST", "/admin/recovery-codes"); showRecoveryCodes(r.recoveryCodes, () => renderOwner()); } catch (err) { toast(err.message); }
-  };
+  bindNewRecovery($app);
   $app.querySelectorAll("[data-stop]").forEach((a) => a.addEventListener("click", (e) => e.stopPropagation()));
   $app.querySelectorAll(".item[data-id]").forEach((el) => {
     const open = () => clientSheet(d.clients.find((c) => c.id === el.dataset.id));
@@ -485,8 +553,9 @@ function clientSheet(c) {
     ${c ? `<div class="alert ${["atrasado", "pausado"].includes(c.status.state) ? "red" : ""}" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
       <span>Situação de ${esc(cycleLabel(c.status.cycle))}</span>${chip(c.status.state)}</div>
       <div class="stack" style="margin-bottom:16px">
-        <button class="btn block" data-act="access">${c.hasPin ? "Mandar link para trocar o código" : "Enviar acesso ao app pelo WhatsApp"}</button>
-        ${["a_vencer", "vence_hoje", "atrasado", "pausado"].includes(c.status.state) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(c.phone, reminderText(c))}">Mandar lembrete de pagamento</a>` : ""}
+        ${c.phone ? "" : `<div class="alert">Cadastrado sem celular. Para essa pessoa usar o app, coloque o celular abaixo.</div>`}
+        <button class="btn block" data-act="access" ${c.phone ? "" : "hidden"}>${c.hasPin ? "Mandar link para trocar o código" : "Enviar acesso ao app pelo WhatsApp"}</button>
+        ${c.phone && ["a_vencer", "vence_hoje", "atrasado", "pausado"].includes(c.status.state) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(c.phone, reminderText(c))}">Mandar lembrete de pagamento</a>` : ""}
       </div>` : ""}
     <form class="form" id="cf">
       ${c ? "" : `<p class="note" style="margin:0">Só nome e celular. A data de nascimento o próprio cliente preenche no primeiro acesso.</p>`}
@@ -531,7 +600,7 @@ function clientSheet(c) {
   cf.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
   cf.onsubmit = async (e) => {
     e.preventDefault();
-    const body = { name: cf.name.value, phone: cf.phone.value, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value };
+    const body = { name: cf.name.value, phone: cf.phone.value || undefined, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value };
     if (c) body.active = cf.active.checked;
     try {
       if (c) await api("PUT", `/admin/clients/${c.id}`, body);
@@ -660,6 +729,7 @@ function messagesSheet() {
 // ---------- início ----------
 (async function start() {
   try { CONFIG = { ...CONFIG, ...(await api("GET", "/config")) }; } catch {}
+  if (CONFIG.preview) document.body.insertAdjacentHTML("afterbegin", `<div class="preview-bar">PRÉVIA DE TESTE · dados separados dos reais</div>`);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   render();
 })();
