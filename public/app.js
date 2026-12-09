@@ -2,7 +2,7 @@
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
 import { initAgenda } from "/agenda.js?v=10";
 import { initCliente } from "/cliente.js?v=7";
-import { initDonoExtras } from "/dono-extras.js?v=2";
+import { initDonoExtras } from "/dono-extras.js?v=3";
 import { initBarbeiro } from "/barbeiro.js?v=5";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=5";
 import { initDonoAvisos } from "/dono-avisos.js?v=7";
@@ -414,7 +414,7 @@ const OWNER_MENU = [
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas de bebidas e produtos"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["avisos-equipe", "Avisos para a equipe"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 
@@ -446,6 +446,7 @@ async function renderOwner(me) {
     if (sec === "horario") return await AG.ownerShop(el);
     if (sec === "avaliacoes") return await DX.ownerRatings(el);
     if (sec === "pontos") return await DX.ownerPoints(el);
+    if (sec === "migrar") return await DX.ownerMigrate(el);
     if (sec === "desafio") return await DX.ownerChallenge(el);
     if (sec === "termos") return await DX.ownerTerms(el);
     if (sec === "pagar") return await DD.ownerPayouts(el);

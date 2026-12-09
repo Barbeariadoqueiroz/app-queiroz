@@ -1,6 +1,6 @@
 // Telas do dono: avaliações, pontos e resgates, desafio do mês, termos, e extras da ficha do cliente.
 let U;
-export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerTerms, clientExtras }; }
+export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerTerms, clientExtras, ownerMigrate }; }
 
 const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 const d2 = (iso) => (iso || "").slice(0, 10).split("-").reverse().join("/");
@@ -140,4 +140,29 @@ function clientExtras(c, box, refresh) {
   const loadPts = () => U.api("GET", `/admin/points/${c.id}`).then((p) => { box.querySelector("#ptsbox").innerHTML = `Saldo: <b>${p.balance.toLocaleString("pt-BR")} pontos</b>${p.entries.length ? ` · último: ${U.esc(p.entries[0].what)} (${p.entries[0].pts > 0 ? "+" : ""}${p.entries[0].pts})` : ""}`; }).catch(() => {});
   loadPts();
   box.querySelector("#ptgo").onclick = async () => { try { await U.api("POST", `/admin/points/${c.id}`, { pts: box.querySelector("#ptq").value, what: box.querySelector("#ptw").value }); U.toast("Pontos lançados."); box.querySelector("#ptq").value = ""; loadPts(); } catch (e) { U.toast(e.message); } };
+}
+
+// ---------- Levar cadastros e pontos da fase de teste para o app oficial ----------
+async function ownerMigrate(el) {
+  const draw = async () => {
+    const r = await U.api("GET", "/admin/migrar");
+    const keep = r.clients.filter((c) => !c.skip), withPts = keep.filter((c) => c.points > 0);
+    const total = keep.reduce((a, c) => a + (c.points > 0 ? c.points : 0), 0);
+    el.innerHTML = `<h2 class="page-h">Levar pontos para o app oficial</h2>
+      ${r.preview ? `<p class="note" style="margin-top:0">Você está na <b>prévia</b>. Quando o app novo subir, o oficial vai trazer daqui os cadastros e os pontos dos clientes marcados como <b>Levar</b>. Desmarque os clientes de teste (ex.: Jorge): eles ficam só aqui.</p>`
+        : `<p class="note" style="margin-top:0">Traz da fase de teste (prévia) os cadastros e os pontos de quem foi marcado como "Levar". O cliente é achado pelo celular; quem não existe aqui é cadastrado. Os pontos entram como um lançamento só, "Pontos da fase de teste do app". Cada cliente só é trazido uma vez.</p>`}
+      <div class="tiles"><div class="tile" style="cursor:default"><b>${keep.length}</b><span>Vão ser levados</span></div><div class="tile" style="cursor:default"><b>${total.toLocaleString("pt-BR")}</b><span>Pontos (${withPts.length} com saldo)</span></div><div class="tile" style="cursor:default"><b>${r.clients.length - keep.length}</b><span>De teste (ficam)</span></div></div>
+      ${!r.preview && keep.some((c) => !c.done) ? `<button class="btn block" id="go">Trazer agora</button>` : ""}
+      <div class="list">${r.clients.map((c) => `<div class="row" style="padding:10px 14px;align-items:center"><span><b>${U.esc(c.name)}</b><br><small>${c.phone ? `•••• ${c.phone.slice(-4)}` : "sem celular (não dá para levar)"} · ${c.points.toLocaleString("pt-BR")} pontos${c.done ? " · ✓ já trazido" : ""}</small></span>
+        ${r.preview ? `<label class="check" style="margin:0"><input type="checkbox" data-m="${c.id}" ${c.skip ? "" : "checked"}> Levar</label>` : `<small>${c.skip ? "teste" : c.done ? "" : "vai"}</small>`}</div>`).join("") || `<div class="empty">Nenhum cliente na fase de teste.</div>`}</div>`;
+    el.querySelectorAll("[data-m]").forEach((x) => (x.onchange = async () => { try { await U.api("POST", "/admin/migrar/marcar", { id: x.dataset.m, levar: x.checked }); draw(); } catch (e) { U.toast(e.message); } }));
+    const go = el.querySelector("#go");
+    if (go) go.onclick = async () => {
+      if (go.dataset.c !== "1") { go.dataset.c = "1"; go.textContent = "Toque de novo para confirmar"; return; }
+      go.disabled = true;
+      try { const x = await U.api("POST", "/admin/migrar/trazer", {}); U.toast(`Pronto: ${x.trazidos} clientes, ${x.pontos.toLocaleString("pt-BR")} pontos (${x.criados} cadastros novos).`); draw(); }
+      catch (e) { go.disabled = false; U.toast(e.message); }
+    };
+  };
+  await draw();
 }
