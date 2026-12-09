@@ -608,7 +608,7 @@ function clientSheet(c) {
       <span>Situação de ${esc(cycleLabel(c.status.cycle))}</span>${chip(c.status.state)}</div>
       <div class="stack" style="margin-bottom:16px">
         ${c.phone ? "" : `<div class="alert">Cadastrado sem celular. Para essa pessoa usar o app, coloque o celular abaixo.</div>`}
-        <button class="btn block" data-act="access" ${c.phone ? "" : "hidden"}>${c.hasPin ? "Mandar link para trocar o código" : "Enviar acesso ao app pelo WhatsApp"}</button>
+        <button class="btn block" data-act="access" ${c.phone ? "" : "hidden"}>${c.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>
         ${c.phone && ["a_vencer", "vence_hoje", "atrasado", "pausado"].includes(c.status.state) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(c.phone, reminderText(c))}">Mandar lembrete de pagamento</a>` : ""}
       </div>` : ""}
     <form class="form" id="cf">

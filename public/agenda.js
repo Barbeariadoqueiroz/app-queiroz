@@ -480,7 +480,7 @@ async function ownerTeam(el) {
 function barberSheet(b, after) {
   const isOwner = b?.role === "dono";
   const sh = U.openSheet(b ? b.name : "Novo barbeiro", `<form class="form" id="tf">
-    ${b && !isOwner ? `<button type="button" class="btn block" id="acc">${b.hasPin ? "Mandar link para trocar o código" : "Enviar acesso ao app pelo WhatsApp"}</button>` : ""}
+    ${b && !isOwner ? `<button type="button" class="btn block" id="acc">${b.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>` : ""}
     <label>Nome<input name="name" value="${U.esc(b?.name || "")}" required></label>
     ${isOwner ? "" : `<label>Celular (WhatsApp)<input name="phone" type="tel" inputmode="tel" value="${U.esc(b?.phoneLabel || "")}" placeholder="(21) 99999-9999" required></label>`}
     <div><div class="label-s">Dias e horário de trabalho</div>${hoursEditor(b?.hours || defaultHours())}</div>
