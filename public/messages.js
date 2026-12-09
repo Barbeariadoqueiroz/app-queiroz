@@ -20,7 +20,7 @@ export const CODES = [
 ];
 
 // Grupos e mensagens, na ordem em que aparecem na tela.
-// `when` explica quando sai; `soon` = só funciona quando a agenda estiver no app.
+// `when` explica quando sai; `soon` = ainda não funciona no app (ex.: oferta de bebida).
 export const TEMPLATES = [
   { group: "Mensalidade (Pix)", items: [
     { id: "pix_a_vencer", title: "Lembrete antes do vencimento", when: "Dia 5 a 7, para quem ainda não pagou o mês.",
