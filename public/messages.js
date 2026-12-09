@@ -57,7 +57,7 @@ export const TEMPLATES = [
     { id: "aniversario", title: "Feliz aniversário", when: "Notificação no dia do aniversário, às 10h, junto com os pontos de presente.",
       codes: ["{cliente}", "{nome_completo}", "{pontos}", "{barbearia}"],
       text: "Feliz aniversário, {cliente}! A {barbearia} te deu {pontos} pontos de presente. Aproveite!" },
-    { id: "oferta_bebida", title: "Oferta de bebida durante o atendimento", when: "Notificação alguns minutos depois que o barbeiro toca Iniciar atendimento. Abre o catálogo de bebidas. No máximo uma vez por visita.", soon: true,
+    { id: "oferta_bebida", title: "Oferta de bebida durante o atendimento", when: "Notificação alguns minutos depois que o barbeiro toca Iniciar atendimento. Abre o catálogo de bebidas. No máximo uma vez por visita. Sai na primeira checagem depois do prazo (pode atrasar uns minutos).",
       codes: ["{cliente}", "{barbeiro}", "{barbearia}"],
       text: "E aí, {cliente}, que tal uma bebida gelada enquanto o {barbeiro} finaliza? Toque aqui, escolha e a gente leva até você." },
     { id: "convite_avisos", title: "Janela \"Quer receber avisos?\" no app", when: "Aparece sozinha quando o cliente abre o app e ainda não ligou os avisos (frequência logo abaixo, em Prazos).",
@@ -74,7 +74,7 @@ export const TEMPLATES = [
 
 export const SETTINGS = [
   { id: "lembreteMinutos", label: "Avisar quanto tempo antes do horário", unit: "minutos", min: 15, max: 1440, value: 60 },
-  { id: "bebidaMinutos", label: "Oferecer bebida depois do início do atendimento", unit: "minutos (0 = não oferecer)", min: 0, max: 60, value: 5, soon: true },
+  { id: "bebidaMinutos", label: "Oferecer bebida depois do início do atendimento", unit: "minutos (0 = não oferecer)", min: 0, max: 60, value: 5 },
   { id: "perguntarAvisosDias", label: "Perguntar ao cliente se quer ligar os avisos", unit: "a cada X dias até ele ligar (0 = não perguntar)", min: 0, max: 30, value: 1 },
   { id: "ausenciaDiasAvulso", label: "Convite para avulso depois de", unit: "dias sem vir", min: 7, max: 365, value: 30 },
   { id: "ausenciaDiasAssinante", label: "Convite para assinante depois de", unit: "dias sem vir", min: 3, max: 90, value: 10 },

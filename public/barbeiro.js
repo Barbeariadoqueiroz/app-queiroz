@@ -7,9 +7,9 @@ const d2 = (date) => date.slice(8) + "/" + date.slice(5, 7);
 const PAY = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão" };
 
 /** Tela de venda. buyerPre: comprador já escolhido (cliente na cadeira). */
-async function sellPage(el, me, buyerPre = null, onDone = null) {
+async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null) {
   const { products } = await U.api("GET", "/staff/products");
-  const st = { cart: {}, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null };
+  const st = { cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null };
   // cliente na cadeira agora (se houver)
   if (!buyerPre) {
     try {
@@ -81,9 +81,9 @@ async function sellPage(el, me, buyerPre = null, onDone = null) {
   draw();
 }
 
-function sellSheet(buyer) {
+function sellSheet(buyer, preCart = null, onDone = null) {
   const sh = U.openSheet("Registrar venda", `<div id="ss"></div>`);
-  sellPage(sh.querySelector("#ss"), { user: U.me() }, buyer, () => U.closeSheet());
+  sellPage(sh.querySelector("#ss"), { user: U.me() }, buyer, () => { U.closeSheet(); if (onDone) onDone(); }, preCart);
 }
 
 async function commissionPage(el, me, opts = {}) {

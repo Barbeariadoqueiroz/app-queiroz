@@ -27,6 +27,7 @@ async function renderClientApp(me, tab, drawHome) {
   if (tab === "mais") return renderMore(me, shell);
   if (tab === "loja") return renderShop(me, shell);
   if (tab === "aviso") return renderCampaign(me, shell, location.pathname.split("/")[3] || "");
+  if (tab === "bebida") { const p = location.pathname.split("/"); return renderDrink(me, shell, p[3] || "", p[4] || ""); }
   // Início: o cartão do plano (já existente) + próximo horário
   let mine = null, ex = null;
   [mine, ex] = await Promise.all([U.api("GET", "/agenda/my").catch(() => null), U.api("GET", "/extras/home").catch(() => null)]);
@@ -407,6 +408,45 @@ async function renderShop(me, shell) {
 }
 
 // ---------- aviso do dono (aberto pela notificação) ----------
+// ---------- Oferta de bebida durante o atendimento ----------
+async function renderDrink(me, shell, date, id) {
+  let r;
+  try { r = await U.api("GET", `/drink/${encodeURIComponent(date)}/${encodeURIComponent(id)}`); }
+  catch (e) { U.$app.innerHTML = shell(`<div class="alert">${U.esc(e.message)}</div><a class="btn" href="/app" data-go>Voltar ao início</a>`); return; }
+  const cart = {};
+  const draw = () => {
+    const tot = r.drinks.reduce((s, p) => s + (cart[p.id] || 0) * p.price, 0);
+    const pref = `<label class="check" style="margin-top:14px"><input type="checkbox" id="dpref" ${r.on ? "checked" : ""}> Quero receber essa oferta durante o atendimento</label>`;
+    if (r.order) {
+      U.$app.innerHTML = shell(`<section class="card"><div class="label">Bebida</div><h3 style="margin:6px 0">${r.order.status === "entregue" ? "Entregue. Aproveite! 🥤" : `Pedido feito! O ${U.esc(r.barber)} já foi avisado e leva até você.`}</h3>
+        <p class="note">${r.order.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} · ${U.brl(r.order.total)}. Você paga junto com o atendimento.</p></section>${pref}
+        <a class="btn ghost block" href="/app" data-go style="margin-top:12px">Voltar ao início</a>`);
+    } else if (!r.open) {
+      U.$app.innerHTML = shell(`<div class="alert">Esse atendimento já terminou. Se quiser uma bebida, é só pedir na barbearia.</div>${pref}<a class="btn" href="/app" data-go style="margin-top:12px">Voltar ao início</a>`);
+    } else {
+      U.$app.innerHTML = shell(`<h2 style="margin:4px 0 4px">Que tal uma bebida? 🥤</h2>
+        <p class="note" style="margin-top:0">Escolha e o ${U.esc(r.barber)} leva até você. Paga junto com o atendimento.</p>
+        ${r.drinks.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(r.drinks).map((p) => { const q = cart[p.id] || 0;
+          return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.alcohol ? " · +18" : ""}</small></span>
+          <span class="qty"><button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button></span></div>`; }).join("") || `<div class="empty">Nenhuma bebida gelada agora.</div>`}</div>
+        ${tot ? `<div class="card"><div class="row total" style="border:0"><span>Total</span><span>${U.brl(tot)}</span></div><button class="btn block" id="dgo" style="margin-top:8px">Pedir</button></div>` : ""}
+        <a class="btn ghost block" href="/app" data-go style="margin-top:8px">Agora não, obrigado</a>${pref}`);
+      bindSortBar(U.$app, () => draw());
+      U.$app.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { cart[b.dataset.inc] = (cart[b.dataset.inc] || 0) + 1; draw(); }));
+      U.$app.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { cart[b.dataset.dec] = Math.max(0, (cart[b.dataset.dec] || 0) - 1); draw(); }));
+      const go = U.$app.querySelector("#dgo");
+      if (go) go.onclick = async () => {
+        go.disabled = true;
+        try { const x = await U.api("POST", `/drink/${date}/${id}`, { items: Object.entries(cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })) }); r.order = x.order; U.toast("Pedido enviado ao barbeiro."); draw(); }
+        catch (e) { go.disabled = false; U.toast(e.message); }
+      };
+    }
+    const dp = U.$app.querySelector("#dpref");
+    if (dp) dp.onchange = async () => { try { r.on = (await U.api("POST", "/drink/pref", { on: dp.checked })).on; U.toast(r.on ? "Oferta ligada." : "Tudo bem, não vamos mais oferecer."); } catch (e) { U.toast(e.message); } };
+  };
+  draw();
+}
+
 async function renderCampaign(me, shell, id) {
   let r;
   try { r = await U.api("GET", `/campaign/${encodeURIComponent(id)}`); }

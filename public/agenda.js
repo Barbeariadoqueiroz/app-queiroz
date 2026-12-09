@@ -178,6 +178,25 @@ function blockInfoSheet(b, redraw) {
   };
 }
 
+// ---------- pedido de bebida do cliente na cadeira ----------
+function drinkAlerts(appts, owner = false) {
+  const list = appts.filter((a) => a.drinkOrder?.status === "pedido");
+  return list.map((a) => `<div class="alert green"><b>🥤 ${U.esc(a.clientName.split(" ")[0])} pediu: ${a.drinkOrder.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")}</b> <small>(${U.brl(a.drinkOrder.total)}${owner && a.barberName ? ` · com ${U.esc(a.barberName)}` : ""})</small>
+    <div class="toolbar" style="margin:8px 0 0">${owner ? `<small style="flex:1">O barbeiro foi avisado no celular dele.</small>` : `<button class="btn small" data-dk="${a.id}">Levar e registrar venda</button>`}<button class="btn small ghost" data-dkx="${a.id}">Dispensar</button></div></div>`).join("");
+}
+function bindDrinkAlerts(root, appts, redraw) {
+  root.querySelectorAll("[data-dk]").forEach((b) => (b.onclick = () => {
+    const a = appts.find((x) => x.id === b.dataset.dk); if (!a || !U.sellSheet) return;
+    const cart = {}; for (const i of a.drinkOrder.items) cart[i.id] = (cart[i.id] || 0) + i.qty;
+    U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id }, cart, redraw);
+  }));
+  root.querySelectorAll("[data-dkx]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Toque de novo para dispensar"; return; }
+    const a = appts.find((x) => x.id === b.dataset.dkx);
+    try { await U.api("POST", `/drink/${a.date}/${a.id}/done`); redraw(); } catch (e) { U.toast(e.message); }
+  }));
+}
+
 // ---------- encaixe / novo agendamento ----------
 async function bookSheet(pre, redraw, { ownerMode, done = false }) {
   const info = await loadInfo();
@@ -421,6 +440,7 @@ async function renderBarber(me) {
     const tr = await U.api("GET", "/staff/transfers").catch(() => ({ transfers: [] }));
     U.$app.innerHTML = shell(`${tr.transfers.map((t) => `<div class="alert"><b>${U.esc(t.fromName)} pediu para você atender ${U.esc(t.clientName)}</b><br><small>${dShort(t.date)} às ${t.start} · ${U.esc(t.serviceNames)}</small>
         <div class="toolbar" style="margin:8px 0 0"><button class="btn small" data-tr="${t.date}|${t.id}|1">Aceitar</button><button class="btn small ghost" data-tr="${t.date}|${t.id}|0">Recusar</button></div></div>`).join("")}
+      ${drinkAlerts(myAppts)}
       ${dateNav(d)}
       ${onChair ? `<button class="alert green chair" data-appt="${onChair.id}"><b>Na cadeira: ${U.esc(onChair.clientName)}</b><span>${U.esc(onChair.serviceNames)} · toque para finalizar</span></button>`
         : next ? `<div class="alert"><b>Próximo: ${next.start} · ${U.esc(next.clientName)}</b><br><small>${U.esc(next.serviceNames)}</small></div>` : ""}
@@ -432,6 +452,7 @@ async function renderBarber(me) {
       </div>
       ${dayTimeline(mine, d)}`);
     bindDayNav(U.$app, redraw);
+    bindDrinkAlerts(U.$app, myAppts, redraw);
     bindTimeline(U.$app, redraw, { ownerMode: false });
     U.$app.querySelectorAll("[data-tr]").forEach((b) => (b.onclick = async () => { const [dd, id, ok] = b.dataset.tr.split("|"); try { await U.api("POST", `/staff/transfer-answer/${dd}/${id}`, { accept: ok === "1" }); U.toast(ok === "1" ? "Aceito: o cliente agora é seu." : "Recusado."); redraw(); } catch (e) { U.toast(e.message); } }));
     U.$app.querySelector("#enc").onclick = () => bookSheet({ date: S.date }, redraw, { ownerMode: false });
@@ -461,6 +482,7 @@ async function ownerAgenda(el, extraTop = "") {
     const live = d.appts.filter((a) => a.status === "em_atendimento");
     const act = d.appts.filter((a) => a.status !== "cancelado");
     el.innerHTML = `${extraTop}
+      ${drinkAlerts(act, true)}
       ${dateNav(d)}
       ${d.isToday ? `<div class="card live"><div class="label">Na cadeira agora</div>${live.length ? live.map((a) => `<button class="live-row" data-appt="${a.id}"><b>${U.esc(a.barberName)}</b><span>${U.esc(a.clientName)} · ${U.esc(a.serviceNames)}</span><small data-since="${a.startedAt}"></small></button>`).join("") : `<p class="note" style="margin:6px 0 0">Ninguém em atendimento.</p>`}</div>` : ""}
       <div class="counts"><span><b>${act.length}</b> marcados</span><span><b>${act.filter((a) => a.status === "atendido").length}</b> atendidos</span><span><b>${act.filter((a) => a.status === "falta").length}</b> faltas</span><span><b>${U.brl(act.filter((a) => a.status === "atendido").reduce((s, a) => s + (a.price || 0), 0))}</b> avulso atendido</span></div>
@@ -476,6 +498,7 @@ async function ownerAgenda(el, extraTop = "") {
     el.querySelectorAll("[data-bf]").forEach((b) => (b.onclick = () => { S.barberFilter = b.dataset.bf || null; redraw(); }));
     el.querySelectorAll("[data-since]").forEach((s) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(s.dataset.since)) / 60000)); s.textContent = `há ${m} min`; });
     bindDayNav(el, redraw);
+    bindDrinkAlerts(el, act, redraw);
     bindTimeline(el, redraw, { ownerMode: true });
     el.querySelector("#enc").onclick = () => bookSheet({ date: S.date, barberId: S.barberFilter || undefined }, redraw, { ownerMode: true });
     el.querySelector("#blk").onclick = () => blockSheet(redraw, { ownerMode: true });
