@@ -30,7 +30,8 @@ async function ownerCampaigns(el) {
   delete r.audiences.equipe;
   const products = prods.products.filter((p) => p.active);
   const services = ag.services.filter((s) => s.active);
-  const f = { title: "", text: "", audience: "todos", type: "nada", productId: products[0]?.id || "", url: "", coupon: false, ckind: "pct", cvalue: "10", cdays: "7", capplies: "tudo", when: "agora", sendAt: "" };
+  const pre = new URLSearchParams(location.search).get("cliente");
+  const f = { title: "", text: "", audience: pre ? `cliente:${pre}` : "todos", cq: "", type: "nada", productId: products[0]?.id || "", url: "", coupon: false, ckind: "pct", cvalue: "10", cdays: "7", capplies: "tudo", when: "agora", sendAt: "" };
   const draw = () => {
     const cp = f.coupon ? { kind: f.ckind, value: f.ckind === "pct" ? Number(f.cvalue) || 0 : cents(f.cvalue), appliesTo: f.capplies } : null;
     const h = cp ? couponHealth(cp, products) : null;
@@ -40,7 +41,13 @@ async function ownerCampaigns(el) {
       <div class="card"><div class="label">Novo aviso</div><div class="form" style="margin-top:8px">
         <label>Título <span class="hint">aparece em negrito na notificação</span><input id="ct" maxlength="60" value="${U.esc(f.title)}" placeholder="ex.: Chegaram produtos novos!"></label>
         <label>Texto<textarea id="cx" maxlength="300" rows="3" placeholder="ex.: Pomadas e óleos novos na barbearia. Toque e garanta o seu.">${U.esc(f.text)}</textarea></label>
-        <label>Para quem<select id="ca">${Object.entries(r.audiences).map(([k, v]) => `<option value="${k}" ${f.audience === k ? "selected" : ""}>${v} (${r.counts[k]})</option>`).join("")}</select></label>
+        <label>Para quem<select id="ca">${Object.entries(r.audiences).map(([k, v]) => `<option value="${k}" ${f.audience === k ? "selected" : ""}>${v} (${r.counts[k]})</option>`).join("")}
+          <option value="um" ${f.audience.startsWith("cliente:") || f.audience === "um" ? "selected" : ""}>Um cliente específico</option></select></label>
+        ${f.audience.startsWith("cliente:") || f.audience === "um" ? (() => { const cur = r.clients.find((c) => `cliente:${c.id}` === f.audience);
+          const q = f.cq.trim().toLowerCase(); const found = q ? r.clients.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 30) : r.clients.slice(0, 30);
+          return `<label>Buscar cliente<input id="cq" value="${U.esc(f.cq)}" placeholder="Digite o nome"></label>
+          <select id="cid" size="6" style="height:auto">${found.map((c) => `<option value="${c.id}" ${cur?.id === c.id ? "selected" : ""}>${U.esc(c.name)} ${c.push ? "🔔" : "(avisos desligados)"}</option>`).join("")}</select>
+          ${cur ? `<p class="hint" style="margin:0">Vai para <b>${U.esc(cur.name)}</b>${cur.push ? "" : ". Atenção: ele ainda não ligou os avisos, então não vai chegar"}.</p>` : `<p class="hint" style="margin:0">Toque no nome para escolher. 🔔 = avisos ligados.</p>`}`; })() : ""}
         <label>Quando o cliente tocar<select id="cy">${Object.entries(ACT).map(([k, v]) => `<option value="${k}" ${f.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         ${f.type === "produto" ? (products.length ? `<label>Produto<select id="cpid">${products.map((p) => `<option value="${p.id}" ${f.productId === p.id ? "selected" : ""}>${U.esc(p.name)} · ${U.brl(p.price)}</option>`).join("")}</select></label>` : `<div class="alert">Cadastre produtos em Ajustes › Produtos e estoque.</div>`) : ""}
         ${f.type === "link" ? `<label>Link<input id="cu" inputmode="url" placeholder="https://…" value="${U.esc(f.url)}"></label>` : ""}
@@ -58,7 +65,7 @@ async function ownerCampaigns(el) {
         <div class="two"><label>Enviar<select id="cwhen"><option value="agora" ${f.when === "agora" ? "selected" : ""}>Agora</option><option value="agendar" ${f.when === "agendar" ? "selected" : ""}>Agendar dia e hora</option></select></label>
           ${f.when === "agendar" ? `<label>Dia e hora (Brasília)<input id="cs" type="datetime-local" value="${U.esc(f.sendAt || `${tomorrow}T19:00`)}"></label>` : ""}</div>
         ${f.when === "agendar" ? `<p class="hint" style="margin:0">Sai na hora marcada, com até 15 minutos de diferença.</p>` : ""}
-        <button class="btn" id="send">${f.when === "agendar" ? "Agendar aviso" : `Enviar agora para ${r.counts[f.audience]} cliente${r.counts[f.audience] === 1 ? "" : "s"}`}</button>
+        <button class="btn" id="send">${f.when === "agendar" ? "Agendar aviso" : f.audience.startsWith("cliente:") ? `Enviar agora para ${U.esc((r.clients.find((c) => `cliente:${c.id}` === f.audience)?.name || "").split(" ")[0])}` : f.audience === "um" ? "Escolha o cliente" : `Enviar agora para ${r.counts[f.audience]} cliente${r.counts[f.audience] === 1 ? "" : "s"}`}</button>
       </div></div>
       <div class="card"><div class="label">Avaliação no Google</div><div class="form" style="margin-top:8px">
         <label>Link para avaliar a barbearia no Google<input id="gl" inputmode="url" placeholder="https://g.page/r/…/review" value="${U.esc(links.google)}"></label>
@@ -67,18 +74,23 @@ async function ownerCampaigns(el) {
         <button class="btn small ghost" id="gsave">Salvar link</button>
       </div></div>
       <div class="card"><div class="label">Avisos enviados e agendados</div>
-        ${r.campaigns.map((c) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(c.title)}</b><br><small>${c.status === "agendado" ? `🕒 agendado para ${dt(c.sendAt)}` : c.status === "cancelado" ? "cancelado" : `enviado ${dt(c.sentAt || c.at)} · chegou para ${c.sent} de ${c.people}`}${c.coupon ? ` · 🎟️ ${U.esc(c.coupon.label)}` : ""}${c.action?.type && c.action.type !== "nada" ? ` · ${U.esc(ACT[c.action.type])}` : ""}</small></span>
+        ${r.campaigns.map((c) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(c.title)}</b><br><small>${c.audience.startsWith("cliente:") ? `Para ${U.esc(r.clients.find((x) => `cliente:${x.id}` === c.audience)?.name || "cliente")} · ` : ""}${c.status === "agendado" ? `🕒 agendado para ${dt(c.sendAt)}` : c.status === "cancelado" ? "cancelado" : `enviado ${dt(c.sentAt || c.at)} · chegou para ${c.sent} de ${c.people}`}${c.coupon ? ` · 🎟️ ${U.esc(c.coupon.label)}` : ""}${c.action?.type && c.action.type !== "nada" ? ` · ${U.esc(ACT[c.action.type])}` : ""}</small></span>
           <span style="text-align:right">${c.status === "agendado" ? `<button class="btn small ghost" data-cancel="${c.id}">Cancelar</button>` : c.status === "enviado" ? `<small>${c.opened || 0} abriram${c.coupon ? `<br>${c.activated || 0} pegaram o cupom` : ""}</small>` : ""}</span></div>`).join("") || `<p class="note">Nenhum aviso ainda.</p>`}
       </div>`;
     const read = () => {
       const v = (id) => el.querySelector(id);
-      f.title = v("#ct").value; f.text = v("#cx").value; f.audience = v("#ca").value; f.type = v("#cy").value;
+      f.title = v("#ct").value; f.text = v("#cx").value; f.type = v("#cy").value;
+      const ca = v("#ca").value;
+      if (ca !== "um") f.audience = ca; else if (!f.audience.startsWith("cliente:")) f.audience = "um";
+      if (v("#cid") && v("#cid").value) f.audience = `cliente:${v("#cid").value}`;
+      if (v("#cq")) f.cq = v("#cq").value;
       if (v("#cpid")) f.productId = v("#cpid").value; if (v("#cu")) f.url = v("#cu").value;
       f.coupon = v("#cc").checked;
       if (v("#ck")) { f.ckind = v("#ck").value; f.cvalue = v("#cv").value; f.capplies = v("#cw").value; f.cdays = v("#cd").value; }
       f.when = v("#cwhen").value; if (v("#cs")) f.sendAt = v("#cs").value;
     };
-    el.querySelectorAll("#ca, #cy, #cc, #ck, #cw, #cwhen, #cpid").forEach((x) => (x.onchange = () => { read(); draw(); }));
+    el.querySelectorAll("#ca, #cy, #cc, #ck, #cw, #cwhen, #cpid, #cid").forEach((x) => (x.onchange = () => { read(); draw(); }));
+    const cqi = el.querySelector("#cq"); if (cqi) cqi.oninput = () => { read(); draw(); const n = el.querySelector("#cq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     const cv = el.querySelector("#cv"); if (cv) cv.onchange = () => { read(); draw(); };
     el.querySelector("#send").onclick = async (e) => {
       read(); const btn = e.currentTarget; btn.disabled = true;

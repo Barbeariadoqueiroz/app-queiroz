@@ -5,7 +5,7 @@ import { initCliente } from "/cliente.js?v=5";
 import { initDonoExtras } from "/dono-extras.js?v=2";
 import { initBarbeiro } from "/barbeiro.js?v=2";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=3";
-import { initDonoAvisos } from "/dono-avisos.js?v=3";
+import { initDonoAvisos } from "/dono-avisos.js?v=4";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -680,6 +680,7 @@ function clientSheet(c) {
     <div class="card" style="margin-top:16px"><div class="label">Cadastro</div>
       <p class="note" style="margin-top:6px">${c.active ? "Desativar tira o cliente das listas e da cobrança, e ele não entra mais no app. O histórico fica guardado e dá para reativar." : "Cliente desativado. Reative para voltar às listas e ao app."}</p>
       <div class="toolbar" style="margin:0"><button class="btn small ${c.active ? "ghost" : ""}" id="deact">${c.active ? "Desativar cliente" : "Reativar cliente"}</button>
+      <a class="btn small ghost" href="/painel/avisos?cliente=${c.id}" data-go id="avc">Mandar aviso</a>
       <button class="btn small ghost" id="delc" style="color:var(--red);border-color:var(--red)">Apagar cadastro</button></div>
       <p class="note">Apagar só funciona para cadastro sem nenhum histórico, como um cadastro errado ou de teste.</p></div>` : ""}
   `);
