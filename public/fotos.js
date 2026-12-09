@@ -54,3 +54,16 @@ export function bindPhotoBoxes(el, api, toast, onDone) {
     };
   });
 }
+
+// ---------- Ordenar produtos/bebidas (escolha lembrada no aparelho) ----------
+const ORD = { az: "A a Z", menor: "Menor preço", maior: "Maior preço" };
+export const sortMode = () => (ORD[localStorage.getItem("ordem-produtos")] ? localStorage.getItem("ordem-produtos") : "az");
+export function sortProducts(list, mode = sortMode()) {
+  const az = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "pt-BR", { sensitivity: "base" });
+  return [...list].sort(mode === "menor" ? (a, b) => a.price - b.price || az(a, b) : mode === "maior" ? (a, b) => b.price - a.price || az(a, b) : az);
+}
+export const sortBar = (mode = sortMode()) => `<div class="chips-pick" style="margin:0 0 10px;align-items:center"><small style="margin-right:4px">Ordenar:</small>${Object.entries(ORD).map(([k, v]) => `<button type="button" class="chip ${mode === k ? "" : "off"}" data-ord="${k}">${v}</button>`).join("")}</div>`;
+/** Liga os botões de ordenar; onChange recebe o modo novo. */
+export function bindSortBar(root, onChange) {
+  root.querySelectorAll("[data-ord]").forEach((b) => (b.onclick = () => { localStorage.setItem("ordem-produtos", b.dataset.ord); onChange(b.dataset.ord); }));
+}

@@ -1,4 +1,4 @@
-import { thumb } from "/fotos.js?v=1";
+import { thumb, sortProducts, sortBar, bindSortBar } from "/fotos.js?v=2";
 // App do barbeiro: vender bebida/produto e comissão (com metas e recebimentos).
 let U;
 export function initBarbeiro(ui) { U = ui; return { sellPage, sellSheet, commissionPage }; }
@@ -34,7 +34,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null) {
         <button type="button" class="chip ${st.mode === "balcao" ? "" : "off"}" data-m="balcao">Não é cliente</button></div>
         ${st.mode === "cliente" && !buyerPre ? `<input id="bq" placeholder="Nome ou final do celular" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.q || "")}"><div id="bres" class="pick-list"></div>
           ${st.buyer ? `<div class="picked" style="margin-top:6px"><div><b>${U.esc(st.buyer.name)}</b></div></div>` : ""}` : ""}</div>
-      <div class="step"><div class="step-h">O quê?</div><div class="svc-grid">${products.map((p) => {
+      <div class="step"><div class="step-h">O quê?</div>${products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(products).map((p) => {
         const q = st.cart[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
         return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.stock !== null ? ` · ${p.stock} no estoque` : ""}${p.alcohol ? " · +18" : ""}</small>${p.earn ? `<small style="color:var(--green-ink, var(--green));font-weight:700">Você ganha ${U.brl(p.earn)}${q > 1 ? ` · ${q}× = ${U.brl(p.earn * q)}` : ""}</small>` : ""}</span>
           <span class="qty">${out ? `<small>sem estoque</small>` : `<button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button>`}</span></div>`;
@@ -51,6 +51,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null) {
       st.buyer = st.mode === "cadeira" ? st.chair : st.mode === "cliente" ? (buyerPre || null) : null;
       await loadFiado(); draw();
     }));
+    bindSortBar(el, () => draw());
     el.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.inc] = (st.cart[b.dataset.inc] || 0) + 1; draw(); }));
     el.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.dec] = Math.max(0, (st.cart[b.dataset.dec] || 0) - 1); draw(); }));
     el.querySelectorAll("[name=pay]").forEach((r) => (r.onchange = () => { st.pay = r.value; draw(); }));

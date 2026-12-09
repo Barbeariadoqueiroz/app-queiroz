@@ -1,4 +1,4 @@
-import { photoBox, bindPhotoBoxes } from "/fotos.js?v=1";
+import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar } from "/fotos.js?v=2";
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.
 let U;
@@ -104,15 +104,15 @@ export function productHealth(p) {
 }
 
 async function ownerProducts(el) {
-  let list = (await U.api("GET", "/admin/products")).products.map((p) => ({ ...p, commission: { ...p.commission } }));
+  let list = sortProducts((await U.api("GET", "/admin/products")).products.map((p) => ({ ...p, commission: { ...p.commission } })));
   let media = (await U.api("GET", "/admin/media")).map;
   const draw = () => {
     el.innerHTML = `<h2 class="page-h">Produtos e estoque</h2>
       <p class="note" style="margin-top:0">Bebidas e produtos que o barbeiro vende. O estoque baixa sozinho a cada venda. Custo extra = sacola, adesivo etc. O selo mostra quanto sobra para a barbearia depois do custo e da comissão.</p>
-      <div class="svc-list">${list.map((p, i) => { const h = productHealth(p); return `<div class="card pr-card" data-i="${i}">
+      ${list.length > 1 ? sortBar() : ""}<div class="svc-list">${list.map((p, i) => { const h = productHealth(p); return `<div class="card pr-card" data-i="${i}">
         <div class="plan-head"><b>${U.esc(p.name || "Novo produto")}</b><span class="chip ${h.level === "ok" ? "ok" : h.level === "warn" ? "warn" : "bad"}">${h.label}</span></div>
         ${photoBox("prod", p.id, media[`prod-${p.id}`])}
-        <div class="note" style="margin:2px 0 10px">Sobra para a casa: <b>${U.brl(h.left)}</b> por unidade (${h.pct}% do preço) · comissão ${U.brl(h.comm)}</div>
+        <div class="note pr-health" style="margin:2px 0 10px">Sobra para a casa: <b>${U.brl(h.left)}</b> por unidade (${h.pct}% do preço) · comissão ${U.brl(h.comm)}</div>
         <div class="form">
           <div class="two"><label>Nome<input data-f="name" maxlength="60" value="${U.esc(p.name)}"></label>
             <label>Tipo<select data-f="kind"><option value="produto" ${p.kind !== "bebida" ? "selected" : ""}>Produto</option><option value="bebida" ${p.kind === "bebida" ? "selected" : ""}>Bebida</option></select></label></div>
@@ -128,11 +128,20 @@ async function ownerProducts(el) {
         </div></div>`; }).join("") || `<div class="empty">Nenhum produto ainda.</div>`}</div>
       <div class="toolbar"><button class="btn small ghost" id="add">+ Novo produto</button><span style="flex:1"></span><button class="btn" id="save">Salvar produtos</button></div>`;
     bindPhotoBoxes(el, U.api, U.toast, (key, v) => { read(); if (v) media[key] = v; else delete media[key]; draw(); });
+    bindSortBar(el, (m) => { read(); list = sortProducts(list, m); draw(); });
     el.querySelector("#add").onclick = () => { read(); list.push({ name: "", kind: "produto", price: 0, cost: 0, extraCost: 0, commission: { type: "fixo", value: 0 }, stock: null, active: true }); draw(); };
-    el.querySelectorAll(".pr-card input:not([type=file]), .pr-card select").forEach((x) => x.addEventListener("change", () => { read(); draw(); }));
+    // Selects e caixinhas redesenham; nos campos de texto só atualiza o selo do cartão
+    // (redesenhar ao sair do campo engolia o toque em "Salvar produtos").
+    el.querySelectorAll(".pr-card select, .pr-card input[type=checkbox]:not([type=file])").forEach((x) => x.addEventListener("change", () => { read(); draw(); }));
+    el.querySelectorAll(".pr-card input:not([type=file]):not([type=checkbox])").forEach((x) => x.addEventListener("input", () => {
+      read(); const c = x.closest(".pr-card"); const p = list[+c.dataset.i]; const h = productHealth(p);
+      const chip = c.querySelector(".plan-head .chip"); chip.className = `chip ${h.level === "ok" ? "ok" : h.level === "warn" ? "warn" : "bad"}`; chip.textContent = h.label;
+      c.querySelector(".plan-head b").textContent = p.name || "Novo produto";
+      const n = c.querySelector(".pr-health"); if (n) n.innerHTML = `Sobra para a casa: <b>${U.brl(h.left)}</b> por unidade (${h.pct}% do preço) · comissão ${U.brl(h.comm)}`;
+    }));
     el.querySelector("#save").onclick = async () => {
       read();
-      try { list = (await U.api("PUT", "/admin/products", { products: list })).products.map((p) => ({ ...p, commission: { ...p.commission } })); U.toast("Produtos salvos."); draw(); }
+      try { list = sortProducts((await U.api("PUT", "/admin/products", { products: list })).products.map((p) => ({ ...p, commission: { ...p.commission } }))); U.toast("Produtos salvos."); draw(); }
       catch (e) { U.toast(e.message); }
     };
   };

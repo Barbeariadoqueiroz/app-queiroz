@@ -1,5 +1,5 @@
 // Painel do dono: enviar aviso avulso (agora ou agendado), com produto, link, Google, agendar ou cupom; e pedidos da loja.
-import { thumb } from "/fotos.js?v=1";
+import { thumb } from "/fotos.js?v=2";
 let U;
 export function initDonoAvisos(ui) { U = ui; return { ownerCampaigns, ownerOrders, ownerTeamNotices }; }
 const isTeam = (a) => a === "equipe" || String(a).startsWith("barbeiro:");

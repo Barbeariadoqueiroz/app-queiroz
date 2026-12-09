@@ -1,5 +1,5 @@
 import { pushCard, pushPrompt } from "/avisos.js?v=3";
-import { thumb } from "/fotos.js?v=1";
+import { thumb, sortProducts, sortBar, bindSortBar } from "/fotos.js?v=2";
 // App do cliente: início, agendar, meus horários (cancelar / remarcar).
 let U;
 export function initCliente(ui) { U = ui; return { renderClientApp, termsGate, showTermsSheet }; }
@@ -380,7 +380,7 @@ async function renderShop(me, shell) {
     U.$app.innerHTML = shell(`<h2 style="margin:4px 0 4px">Loja da barbearia</h2>
       <p class="note" style="margin-top:0">Escolha, faça o pedido e pegue na barbearia. Você paga na hora de pegar.</p>
       ${r.coupons.length ? `<div class="alert green">🎟️ Você tem ${r.coupons.length === 1 ? "um cupom" : `${r.coupons.length} cupons`}: ${r.coupons.map((c) => `<b>${U.esc(c.label)}</b> (até ${c.expires.split("-").reverse().join("/")})`).join(", ")}</div>` : ""}
-      <div class="svc-grid">${r.products.map((p) => { const q = CART[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
+      ${r.products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(r.products).map((p) => { const q = CART[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
         return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.alcohol ? " · +18" : ""}${out ? " · esgotado" : ""}</small></span>
           <span class="qty">${out ? "" : `<button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button>`}</span></div>`; }).join("") || `<div class="empty">Nenhum produto à venda no momento.</div>`}</div>
       ${sub ? `<div class="card"><div class="row"><span>Produtos</span><span>${U.brl(sub)}</span></div>
@@ -390,6 +390,7 @@ async function renderShop(me, shell) {
         <label class="form" style="margin-top:8px">Recado (opcional)<input id="snote" maxlength="200" placeholder="ex.: pego no sábado"></label>
         <button class="btn block" id="order" style="margin-top:10px">Fazer pedido</button></div>` : ""}
       ${r.orders.length ? `<div class="card"><div class="label">Meus pedidos</div>${r.orders.map((o) => `<div class="row"><span>${o.date.slice(8)}/${o.date.slice(5, 7)} · ${U.esc(o.items.map((i) => `${i.qty}× ${i.name}`).join(", "))}</span><span>${{ novo: "Recebido", separado: "<b>Pronto para pegar</b>", entregue: "Entregue", cancelado: "Cancelado" }[o.status]}</span></div>`).join("")}</div>` : ""}`);
+    bindSortBar(U.$app, () => draw());
     U.$app.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { CART[b.dataset.inc] = (CART[b.dataset.inc] || 0) + 1; draw(); }));
     U.$app.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { CART[b.dataset.dec] = Math.max(0, (CART[b.dataset.dec] || 0) - 1); if (!CART[b.dataset.dec]) delete CART[b.dataset.dec]; draw(); }));
     U.$app.querySelectorAll("[name=sc]").forEach((x) => (x.onchange = () => { couponId = x.value || null; draw(); }));
