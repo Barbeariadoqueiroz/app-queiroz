@@ -88,7 +88,7 @@ async function commissionPage(el, me, opts = {}) {
   const g = cm.goal;
   const KIND = { avulso: "Avulso", plano: "Plano", produto: "Produto" };
   el.innerHTML = `<h2 style="margin:4px 0 4px">${opts.title || "Minha comissão"}</h2>
-    <p class="note" style="margin-top:0">De ${d2(cm.from)} até ${d2(cm.to)} (mês do plano vai do dia 8 ao dia 7). Sua parte: ${cm.rate}%.</p>
+    <p class="note" style="margin-top:0">De ${d2(cm.from)} até ${d2(cm.to)} (mês do plano vai do dia 8 ao dia 7). ${opts.barber ? "Parte do barbeiro" : "Sua parte"}: ${cm.rate}%.</p>
     <div class="tiles" style="grid-template-columns:repeat(2,1fr)">
       <div class="tile" style="cursor:default"><b>${U.brl(cm.totals.total)}</b><span>Total até agora</span></div>
       <div class="tile" style="cursor:default"><b>${U.brl(cm.totals.avulso)}</b><span>Avulso</span></div>
