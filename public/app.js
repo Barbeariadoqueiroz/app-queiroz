@@ -629,7 +629,7 @@ function clientSheet(c) {
       </div>
       <label>Observações<input name="notes" value="${esc(c?.notes || "")}" maxlength="300"></label>
       </div></details>
-      ${c ? `<label class="check"><input type="checkbox" name="active" ${c.active ? "checked" : ""}> Assinante ativo</label>` : ""}
+      ${c ? `<input type="hidden" name="active" value="${c.active ? "1" : ""}">` : ""}
       <button class="btn block" type="submit">${c ? "Salvar alterações" : "Cadastrar"}</button>
     </form>
     ${c ? `
@@ -648,7 +648,12 @@ function clientSheet(c) {
     </form>
     <div class="section-title"><h3>Histórico</h3></div>
     <div class="card" style="padding:6px 18px" id="hist"><div class="empty">Carregando…</div></div>
-    <div id="cx"></div><div id="cfi"></div>` : ""}
+    <div id="cx"></div><div id="cfi"></div>
+    <div class="card" style="margin-top:16px"><div class="label">Cadastro</div>
+      <p class="note" style="margin-top:6px">${c.active ? "Desativar tira o cliente das listas e da cobrança, e ele não entra mais no app. O histórico fica guardado e dá para reativar." : "Cliente desativado. Reative para voltar às listas e ao app."}</p>
+      <div class="toolbar" style="margin:0"><button class="btn small ${c.active ? "ghost" : ""}" id="deact">${c.active ? "Desativar cliente" : "Reativar cliente"}</button>
+      <button class="btn small ghost" id="delc" style="color:var(--red);border-color:var(--red)">Apagar cadastro</button></div>
+      <p class="note">Apagar só funciona para cadastro sem nenhum histórico, como um cadastro errado ou de teste.</p></div>` : ""}
   `);
 
   const cf = sh.querySelector("#cf");
@@ -656,7 +661,7 @@ function clientSheet(c) {
   cf.onsubmit = async (e) => {
     e.preventDefault();
     const body = { name: cf.name.value, phone: cf.phone.value || undefined, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value };
-    if (c) body.active = cf.active.checked;
+    if (c) body.active = !!cf.active.value;
     try {
       if (c) await api("PUT", `/admin/clients/${c.id}`, body);
       else {
@@ -675,6 +680,18 @@ function clientSheet(c) {
   sh.querySelector("[data-act=access]").onclick = async () => {
     try { const r = await api("POST", `/admin/clients/${c.id}/access`); accessSheet(r, c.name); }
     catch (err) { toast(err.message); }
+  };
+  const dz = sh.querySelector("#deact");
+  if (dz) dz.onclick = async () => {
+    if (c.active && dz.dataset.c !== "1") { dz.dataset.c = "1"; dz.textContent = "Confirmar: desativar"; return; }
+    try { await api("PUT", `/admin/clients/${c.id}`, { active: !c.active }); toast(c.active ? "Cliente desativado." : "Cliente reativado."); await refreshOwner(); closeSheet(); }
+    catch (err) { toast(err.message); }
+  };
+  const dl = sh.querySelector("#delc");
+  if (dl) dl.onclick = async () => {
+    if (dl.dataset.c !== "1") { dl.dataset.c = "1"; dl.textContent = "Confirmar: apagar de vez"; return; }
+    try { await api("DELETE", `/admin/clients/${c.id}`); toast("Cadastro apagado."); await refreshOwner(); closeSheet(); }
+    catch (err) { toast(err.message); dl.dataset.c = ""; dl.textContent = "Apagar cadastro"; }
   };
   const cfb = sh.querySelector("#cardFailed");
   if (cfb) cfb.onchange = async () => {
