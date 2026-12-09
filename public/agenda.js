@@ -369,6 +369,7 @@ async function renderBarber(me) {
 
   // barbeiro também recebe avisos (recados do dono): pergunta 1 vez por dia até ligar, sem pontos
   setTimeout(() => pushPrompt(U, 1, "Ligue os avisos no celular para receber na hora os recados da barbearia."), 1200);
+  if (tab === "recado") return noticePage(shell, location.pathname.split("/")[3] || "");
   if (tab === "vender") { U.$app.innerHTML = shell(`<div id="sellbox"></div>`); return U.sellPage(document.getElementById("sellbox"), me); }
   if (tab === "comissao") { U.$app.innerHTML = shell(`<div id="cmbox"></div>`); return U.commissionPage(document.getElementById("cmbox"), me); }
   if (tab === "horario") {
@@ -597,4 +598,22 @@ async function ownerShop(el) {
       U.toast("Salvo.");
     } catch (e) { U.toast(e.message); }
   };
+}
+
+// Recado do dono (aberto pela notificação): ler e tocar "Li"
+async function noticePage(shell, id) {
+  let r;
+  try { r = await U.api("GET", `/team-notice/${encodeURIComponent(id)}`); }
+  catch (e) { U.$app.innerHTML = shell(`<div class="alert">${U.esc(e.message)}</div><a class="btn" href="/barbeiro" data-go>Ir para a agenda</a>`); return; }
+  const n = r.notice, a = n.action || {};
+  const draw = () => {
+    U.$app.innerHTML = shell(`<section class="card"><div class="label">Recado da barbearia</div>
+      <h2 style="margin:6px 0">${U.esc(n.title)}</h2><p style="white-space:pre-line;margin:0 0 14px">${U.esc(n.text)}</p>
+      ${r.read ? `<div class="alert green" style="margin:0 0 10px">✓ Você marcou que leu.</div>` : `<button class="btn block" id="li">Li</button>`}
+      ${a.type === "comissao" ? `<a class="btn ghost block" href="/barbeiro/comissao" data-go style="margin-top:8px">Ver minha comissão</a>` : a.type === "link" ? `<a class="btn ghost block" href="${U.esc(a.url)}" target="_blank" rel="noopener" style="margin-top:8px">Abrir o link</a>` : `<a class="btn ghost block" href="/barbeiro" data-go style="margin-top:8px">Ver minha agenda</a>`}
+    </section>`);
+    const li = document.getElementById("li");
+    if (li) li.onclick = async () => { li.disabled = true; try { await U.api("POST", `/team-notice/${n.id}/read`); r.read = true; U.toast("Obrigado!"); draw(); } catch (e) { li.disabled = false; U.toast(e.message); } };
+  };
+  draw();
 }

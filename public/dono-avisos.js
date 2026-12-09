@@ -155,7 +155,8 @@ async function ownerTeamNotices(el) {
       </div></div>
       <div class="card"><div class="label">Avisos enviados e agendados</div>
         ${list.map((c) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(c.title)}</b><br><small>Para ${U.esc(nameOf(c.audience))} · ${c.status === "agendado" ? `🕒 agendado para ${dt(c.sendAt)}` : c.status === "cancelado" ? "cancelado" : `enviado ${dt(c.sentAt || c.at)} · chegou para ${c.sent} de ${c.people}`}</small></span>
-          <span>${c.status === "agendado" ? `<button class="btn small ghost" data-cancel="${c.id}">Cancelar</button>` : ""}</span></div>`).join("") || `<p class="note">Nenhum aviso para a equipe ainda.</p>`}
+          <span>${c.status === "agendado" ? `<button class="btn small ghost" data-cancel="${c.id}">Cancelar</button>` : ""}</span></div>
+          ${c.status === "enviado" && (c.targets || []).length ? `<div class="note" style="margin:-4px 0 8px">${c.targets.map((t) => c.reads?.[t.id] ? `✓ ${U.esc(t.name)} leu` : `<span style="color:var(--muted)">${U.esc(t.name)} não leu</span>`).join(" · ")}</div>` : ""}`).join("") || `<p class="note">Nenhum aviso para a equipe ainda.</p>`}
       </div>`;
     const read = () => {
       const v = (id) => el.querySelector(id);
