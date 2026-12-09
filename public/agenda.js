@@ -1,3 +1,4 @@
+import { photoBox, bindPhotoBoxes, thumb } from "/fotos.js?v=1";
 // Agenda, equipe e serviços (app do barbeiro e telas do dono).
 // Recebe as utilidades do app.js por initAgenda(ui), para não duplicar código.
 
@@ -515,11 +516,13 @@ async function ownerServices(el) {
   clearInterval(S.timer); S.mount = null;
   const cfg = await U.api("GET", "/admin/agenda-settings");
   let list = cfg.services.map((s) => ({ ...s }));
+  let media = (await U.api("GET", "/admin/media")).map;
   const plans = U.plans();
   const draw = () => {
     el.innerHTML = `<h2 class="page-h">Serviços e preços</h2>
       <p class="note" style="margin-top:0">O que você mudar aqui aparece na hora no app do cliente e do barbeiro. Não precisa publicar nada.</p>
       <div class="svc-list">${list.map((s, i) => `<div class="card svc-card" data-i="${i}">
+        ${photoBox("svc", s.id, media[`svc-${s.id}`])}
         <div class="form">
           <label>Nome<input data-f="name" value="${U.esc(s.name)}"></label>
           <div class="three">
@@ -533,6 +536,7 @@ async function ownerServices(el) {
             <label class="check"><input type="checkbox" data-f="active" ${s.active !== false ? "checked" : ""}> Ativo</label></div>
         </div></div>`).join("")}</div>
       <div class="toolbar"><button class="btn small ghost" id="add">+ Novo serviço</button><span style="flex:1"></span><button class="btn" id="save">Salvar serviços</button></div>`;
+    bindPhotoBoxes(el, U.api, U.toast, (key, v) => { read(); if (v) media[key] = v; else delete media[key]; draw(); });
     el.querySelector("#add").onclick = () => { read(); list.push({ name: "", dur: 30, price: 0, plans: [], active: true }); draw(); };
     el.querySelector("#save").onclick = async () => {
       read();

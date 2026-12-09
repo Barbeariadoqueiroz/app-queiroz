@@ -1,3 +1,4 @@
+import { thumb } from "/fotos.js?v=1";
 // App do barbeiro: vender bebida/produto e comissão (com metas e recebimentos).
 let U;
 export function initBarbeiro(ui) { U = ui; return { sellPage, sellSheet, commissionPage }; }
@@ -34,7 +35,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null) {
           ${st.buyer ? `<div class="picked" style="margin-top:6px"><div><b>${U.esc(st.buyer.name)}</b></div></div>` : ""}` : ""}</div>
       <div class="step"><div class="step-h">O quê?</div><div class="svc-grid">${products.map((p) => {
         const q = st.cart[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
-        return `<div class="prod-row ${q ? "on" : ""}"><span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.stock !== null ? ` · ${p.stock} no estoque` : ""}${p.alcohol ? " · +18" : ""}</small></span>
+        return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.stock !== null ? ` · ${p.stock} no estoque` : ""}${p.alcohol ? " · +18" : ""}</small></span>
           <span class="qty">${out ? `<small>sem estoque</small>` : `<button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button>`}</span></div>`;
       }).join("")}</div></div>
       ${tot ? `<div class="card"><div class="row total" style="border:0"><span>Total</span><span>${U.brl(tot)}</span></div>

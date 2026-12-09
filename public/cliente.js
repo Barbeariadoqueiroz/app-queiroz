@@ -1,4 +1,5 @@
 import { pushCard } from "/avisos.js?v=1";
+import { thumb } from "/fotos.js?v=1";
 // App do cliente: início, agendar, meus horários (cancelar / remarcar).
 let U;
 export function initCliente(ui) { U = ui; return { renderClientApp, termsGate, showTermsSheet }; }
@@ -61,7 +62,7 @@ async function renderBook(me, shell) {
   const draw = () => {
     const B = BOOK;
     const svcCard = (s) => `<button type="button" class="svc-pick ${B.services.includes(s.id) ? "on" : ""}" data-s="${s.id}">
-      <span><b>${U.esc(s.name)}</b><small>${s.dur} min</small></span><span class="pr">${U.brl(s.price)}${Number.isInteger(s.priceSub) ? `<small>assinante ${U.brl(s.priceSub)}</small>` : ""}</span></button>`;
+      ${thumb("svc", s)}<span><b>${U.esc(s.name)}</b><small>${s.dur} min</small></span><span class="pr">${U.brl(s.price)}${Number.isInteger(s.priceSub) ? `<small>assinante ${U.brl(s.priceSub)}</small>` : ""}</span></button>`;
     U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">${old ? "Remarcar horário" : "Agendar horário"}</h2>
       ${old ? `<div class="alert">Você está mudando o horário de <b>${dLabel(old.date)} às ${old.start}</b>. O antigo é liberado quando você confirmar o novo.</div>` : ""}
       ${mine.dependents.length ? `<div class="step"><div class="step-h">Para quem?</div><div class="chips-pick">
