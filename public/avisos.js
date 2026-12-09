@@ -34,7 +34,7 @@ export async function disablePush(api) {
 export async function pushCard(el, U, { compact = false } = {}) {
   if (!el) return;
   let st; try { st = await pushState(); } catch { st = "sem-suporte"; }
-  if (compact && (st === "ativo" || st === "sem-suporte" || st === "bloqueado" || localStorage.getItem("avisos-depois"))) { el.innerHTML = ""; return; }
+  if (compact && (st === "ativo" || st === "sem-suporte" || st === "bloqueado" || Date.now() < Number(localStorage.getItem("avisos-adiar-ate") || 0))) { el.innerHTML = ""; return; }
   const txt = {
     ativo: `<p style="margin:6px 0 10px">✓ Avisos ligados neste celular: lembrete antes do horário, pedido de avaliação e novidades.</p><button class="btn small ghost" data-p="off">Desligar avisos</button>`,
     desligado: `<p style="margin:6px 0 10px">Receba lembrete antes do seu horário e aviso quando sair algo para você.</p><div class="toolbar" style="margin:0"><button class="btn small" data-p="on">Ativar avisos</button>${compact ? `<button class="btn small ghost" data-p="later">Agora não</button>` : ""}</div>`,
@@ -45,11 +45,40 @@ export async function pushCard(el, U, { compact = false } = {}) {
   el.innerHTML = `<section class="card"><div class="label">Avisos no celular</div>${txt}</section>`;
   el.querySelectorAll("[data-p]").forEach((b) => (b.onclick = async () => {
     try {
-      if (b.dataset.p === "later") { localStorage.setItem("avisos-depois", "1"); el.innerHTML = ""; return; }
+      if (b.dataset.p === "later") { localStorage.setItem("avisos-adiar-ate", String(Date.now() + 20 * 3600e3)); el.innerHTML = ""; return; }
       b.disabled = true;
       if (b.dataset.p === "on") { await enablePush(U.api); U.toast("Avisos ligados. Mandei um de teste."); }
       else { await disablePush(U.api); U.toast("Avisos desligados."); }
       pushCard(el, U, { compact: false });
     } catch (e) { b.disabled = false; U.toast(e.message); }
+  }));
+}
+
+/**
+ * Janela que aparece sozinha ao abrir o app quando os avisos ainda não estão ligados.
+ * Não trava o app: "Agora não" esconde por X dias (o dono escolhe em Mensagens; padrão 1 = 1x por dia).
+ */
+export async function pushPrompt(U, days = 1) {
+  if (!days || sessionStorage.getItem("avisos-perguntou")) return;
+  const until = Number(localStorage.getItem("avisos-adiar-ate") || 0);
+  if (Date.now() < until) return;
+  let st; try { st = await pushState(); } catch { return; }
+  if (st !== "desligado" && st !== "ios-instalar") return;
+  if (document.querySelector(".sheet")) return;
+  sessionStorage.setItem("avisos-perguntou", "1");
+  const body = st === "desligado"
+    ? `<p style="margin-top:0;font-size:17px">Quer receber avisos da barbearia no celular?</p>
+       <ul class="note" style="margin:0 0 14px;padding-left:18px"><li>Lembrete antes do seu horário</li><li>Aviso quando o pagamento for confirmado</li><li>Pontos e presentes de aniversário</li></ul>
+       <div class="stack"><button class="btn block" data-pp="on">Sim, quero receber</button><button class="btn ghost block" data-pp="later">Agora não</button></div>`
+    : `<p style="margin-top:0;font-size:17px">Para receber os avisos no iPhone, falta um passo:</p>
+       <ol style="margin:0 0 14px;padding-left:20px;line-height:1.6"><li>Toque em <b>Compartilhar</b> (o quadrado com a seta, embaixo na tela)</li><li>Toque em <b>Adicionar à Tela de Início</b></li><li>Abra o app pelo ícone novo e toque em <b>Sim, quero receber</b></li></ol>
+       <div class="stack"><button class="btn block" data-pp="ok">Entendi</button><button class="btn ghost block" data-pp="later">Agora não</button></div>`;
+  const sh = U.openSheet("Avisos no celular", body);
+  sh.querySelectorAll("[data-pp]").forEach((b) => (b.onclick = async () => {
+    const act = b.dataset.pp;
+    if (act === "later" || act === "ok") { localStorage.setItem("avisos-adiar-ate", String(Date.now() + days * 24 * 3600e3 - 4 * 3600e3)); U.closeSheet(); return; }
+    b.disabled = true;
+    try { await enablePush(U.api); U.closeSheet(); U.toast("Avisos ligados. Mandei um de teste."); const c = document.getElementById("pushhere"); if (c) pushCard(c, U, { compact: true }); }
+    catch (e) { b.disabled = false; U.toast(e.message); }
   }));
 }

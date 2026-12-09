@@ -72,6 +72,7 @@ export const TEMPLATES = [
 export const SETTINGS = [
   { id: "lembreteMinutos", label: "Avisar quanto tempo antes do horário", unit: "minutos", min: 15, max: 1440, value: 60 },
   { id: "bebidaMinutos", label: "Oferecer bebida depois do início do atendimento", unit: "minutos (0 = não oferecer)", min: 0, max: 60, value: 5, soon: true },
+  { id: "perguntarAvisosDias", label: "Perguntar ao cliente se quer ligar os avisos", unit: "a cada X dias até ele ligar (0 = não perguntar)", min: 0, max: 30, value: 1 },
   { id: "ausenciaDiasAvulso", label: "Convite para avulso depois de", unit: "dias sem vir", min: 7, max: 365, value: 30 },
   { id: "ausenciaDiasAssinante", label: "Convite para assinante depois de", unit: "dias sem vir", min: 3, max: 90, value: 10 },
   { id: "ausenciaRepetirDias", label: "Se continuar sem vir, mandar de novo depois de", unit: "dias (0 = não repetir)", min: 0, max: 365, value: 0 },

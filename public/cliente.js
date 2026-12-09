@@ -1,4 +1,4 @@
-import { pushCard } from "/avisos.js?v=1";
+import { pushCard, pushPrompt } from "/avisos.js?v=2";
 import { thumb } from "/fotos.js?v=1";
 // App do cliente: início, agendar, meus horários (cancelar / remarcar).
 let U;
@@ -36,6 +36,7 @@ async function renderClientApp(me, tab, drawHome) {
     : `<a class="btn block" href="/app/agendar" data-go style="margin-bottom:14px">Agendar horário</a>`;
   U.$app.innerHTML = shell(`<div id="ratehere"></div>${drawHome()}${ex?.points ? `<a class="pts-chip" href="/app/mais" data-go>⭐ ${ex.points.total.toLocaleString("pt-BR")} pontos${ex.points.soon ? ` · ${ex.points.soon} vencem em breve` : ""}</a>` : ""}${mine?.credit ? `<div class="alert green">Você tem ${U.brl(mine.credit)} de crédito para usar no próximo agendamento.</div>` : ""}<div id="nextslot">${nextHtml}</div><div id="pushhere"></div>`);
   pushCard(document.getElementById("pushhere"), U, { compact: true });
+  setTimeout(() => pushPrompt(U, me.askPushDays ?? 1), 800);
   // o cartão do plano fica acima; o botão de agendar antigo (WhatsApp) não é mais necessário
   U.$app.querySelectorAll("[data-old-agenda]").forEach((e) => e.remove());
   if (ex?.pendingRating) document.getElementById("ratehere").appendChild(ratingCard(ex.pendingRating, ex.rateTags));
