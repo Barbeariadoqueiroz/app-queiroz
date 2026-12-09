@@ -5,7 +5,7 @@ import { initCliente } from "/cliente.js?v=7";
 import { initDonoExtras } from "/dono-extras.js?v=2";
 import { initBarbeiro } from "/barbeiro.js?v=5";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=5";
-import { initDonoAvisos } from "/dono-avisos.js?v=6";
+import { initDonoAvisos } from "/dono-avisos.js?v=7";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");

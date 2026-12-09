@@ -42,7 +42,10 @@ async function ownerCampaigns(el) {
         <label>Título <span class="hint">aparece em negrito na notificação</span><input id="ct" maxlength="60" value="${U.esc(f.title)}" placeholder="ex.: Chegaram produtos novos!"></label>
         <label>Texto<textarea id="cx" maxlength="300" rows="3" placeholder="ex.: Pomadas e óleos novos na barbearia. Toque e garanta o seu.">${U.esc(f.text)}</textarea></label>
         <label>Para quem<select id="ca">${Object.entries(r.audiences).map(([k, v]) => `<option value="${k}" ${f.audience === k ? "selected" : ""}>${v} (${r.counts[k]})</option>`).join("")}
+          <option value="dia" ${f.audience.startsWith("dia:") ? "selected" : ""}>Clientes atendidos num dia</option>
           <option value="um" ${f.audience.startsWith("cliente:") || f.audience === "um" ? "selected" : ""}>Um cliente específico</option></select></label>
+        ${f.audience.startsWith("dia:") ? `<label>Dia do atendimento<input id="cdia" type="date" max="${r.today}" value="${f.audience.slice(4)}"></label>
+          <p class="hint" style="margin:0"><b>${r.counts.diaTotal}</b> cliente${r.counts.diaTotal === 1 ? "" : "s"} atendido${r.counts.diaTotal === 1 ? "" : "s"} ${f.audience.slice(4) === r.today ? "hoje até agora" : "nesse dia"}, <b>${r.counts[f.audience] ?? 0}</b> com avisos ligados. Só conta atendimento finalizado.${f.audience.slice(4) === r.today ? " Se agendar para mais tarde (ex.: 20h), vai para todos atendidos até a hora do envio." : ""}</p>` : ""}
         ${f.audience.startsWith("cliente:") || f.audience === "um" ? (() => { const cur = r.clients.find((c) => `cliente:${c.id}` === f.audience);
           const fold = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
           const q = fold(f.cq.trim()); const dq = f.cq.replace(/\D/g, "");
@@ -69,7 +72,7 @@ async function ownerCampaigns(el) {
         <div class="two"><label>Enviar<select id="cwhen"><option value="agora" ${f.when === "agora" ? "selected" : ""}>Agora</option><option value="agendar" ${f.when === "agendar" ? "selected" : ""}>Agendar dia e hora</option></select></label>
           ${f.when === "agendar" ? `<label>Dia e hora (Brasília)<input id="cs" type="datetime-local" value="${U.esc(f.sendAt || `${tomorrow}T19:00`)}"></label>` : ""}</div>
         ${f.when === "agendar" ? `<p class="hint" style="margin:0">Sai na hora marcada, com até 15 minutos de diferença.</p>` : ""}
-        <button class="btn" id="send">${f.when === "agendar" ? "Agendar aviso" : f.audience.startsWith("cliente:") ? `Enviar agora para ${U.esc((r.clients.find((c) => `cliente:${c.id}` === f.audience)?.name || "").split(" ")[0])}` : f.audience === "um" ? "Escolha o cliente" : `Enviar agora para ${r.counts[f.audience]} cliente${r.counts[f.audience] === 1 ? "" : "s"}`}</button>
+        <button class="btn" id="send">${f.when === "agendar" ? "Agendar aviso" : f.audience.startsWith("cliente:") ? `Enviar agora para ${U.esc((r.clients.find((c) => `cliente:${c.id}` === f.audience)?.name || "").split(" ")[0])}` : f.audience === "um" ? "Escolha o cliente" : f.audience.startsWith("dia:") ? `Enviar agora para ${r.counts[f.audience] ?? 0} cliente${r.counts[f.audience] === 1 ? "" : "s"}` : `Enviar agora para ${r.counts[f.audience]} cliente${r.counts[f.audience] === 1 ? "" : "s"}`}</button>
       </div></div>
       <div class="card"><div class="label">Avaliação no Google</div><div class="form" style="margin-top:8px">
         <label>Link para avaliar a barbearia no Google<input id="gl" inputmode="url" placeholder="https://g.page/r/…/review" value="${U.esc(links.google)}"></label>
@@ -78,14 +81,15 @@ async function ownerCampaigns(el) {
         <button class="btn small ghost" id="gsave">Salvar link</button>
       </div></div>
       <div class="card"><div class="label">Avisos enviados e agendados</div>
-        ${r.campaigns.map((c) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(c.title)}</b><br><small>${c.audience.startsWith("cliente:") ? `Para ${U.esc(r.clients.find((x) => `cliente:${x.id}` === c.audience)?.name || "cliente")} · ` : ""}${c.status === "agendado" ? `🕒 agendado para ${dt(c.sendAt)}` : c.status === "cancelado" ? "cancelado" : `enviado ${dt(c.sentAt || c.at)} · chegou para ${c.sent} de ${c.people}`}${c.coupon ? ` · 🎟️ ${U.esc(c.coupon.label)}` : ""}${c.action?.type && c.action.type !== "nada" ? ` · ${U.esc(ACT[c.action.type])}` : ""}</small></span>
+        ${r.campaigns.map((c) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(c.title)}</b><br><small>${c.audience.startsWith("cliente:") ? `Para ${U.esc(r.clients.find((x) => `cliente:${x.id}` === c.audience)?.name || "cliente")} · ` : c.audience.startsWith("dia:") ? `Atendidos em ${c.audience.slice(4).split("-").reverse().join("/")} · ` : ""}${c.status === "agendado" ? `🕒 agendado para ${dt(c.sendAt)}` : c.status === "cancelado" ? "cancelado" : `enviado ${dt(c.sentAt || c.at)} · chegou para ${c.sent} de ${c.people}`}${c.coupon ? ` · 🎟️ ${U.esc(c.coupon.label)}` : ""}${c.action?.type && c.action.type !== "nada" ? ` · ${U.esc(ACT[c.action.type])}` : ""}</small></span>
           <span style="text-align:right">${c.status === "agendado" ? `<button class="btn small ghost" data-cancel="${c.id}">Cancelar</button>` : c.status === "enviado" ? `<small>${c.opened || 0} abriram${c.coupon ? `<br>${c.activated || 0} pegaram o cupom` : ""}</small>` : ""}</span></div>`).join("") || `<p class="note">Nenhum aviso ainda.</p>`}
       </div>`;
     const read = () => {
       const v = (id) => el.querySelector(id);
       f.title = v("#ct").value; f.text = v("#cx").value; f.type = v("#cy").value;
       const ca = v("#ca").value;
-      if (ca !== "um") f.audience = ca; else if (!f.audience.startsWith("cliente:")) f.audience = "um";
+      if (ca === "dia") f.audience = `dia:${(v("#cdia") && v("#cdia").value) || (f.audience.startsWith("dia:") ? f.audience.slice(4) : r.dia)}`;
+      else if (ca !== "um") f.audience = ca; else if (!f.audience.startsWith("cliente:")) f.audience = "um";
       if (v("#cq")) f.cq = v("#cq").value;
       if (v("#cpid")) f.productId = v("#cpid").value; if (v("#cu")) f.url = v("#cu").value;
       f.coupon = v("#cc").checked;
@@ -93,6 +97,8 @@ async function ownerCampaigns(el) {
       f.when = v("#cwhen").value; if (v("#cs")) f.sendAt = v("#cs").value;
     };
     el.querySelectorAll("#ca, #cy, #cc, #ck, #cw, #cwhen, #cpid").forEach((x) => (x.onchange = () => { read(); draw(); }));
+    const cdia = el.querySelector("#cdia");
+    if (cdia) cdia.onchange = async () => { read(); try { const x = await U.api("GET", `/admin/campaigns?dia=${f.audience.slice(4)}`); Object.assign(r.counts, x.counts); r.dia = x.dia; } catch (e) { U.toast(e.message); } draw(); };
     const cqi = el.querySelector("#cq"); if (cqi) cqi.oninput = () => { read(); draw(); const n = el.querySelector("#cq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
     el.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => { read(); f.audience = `cliente:${b.dataset.pick}`; draw(); }));
     const ccl = el.querySelector("#cclear"); if (ccl) ccl.onclick = () => { read(); f.audience = "um"; f.cq = ""; draw(); };
