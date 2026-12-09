@@ -1,4 +1,5 @@
 import { photoBox, bindPhotoBoxes, thumb } from "/fotos.js?v=1";
+import { pushPrompt } from "/avisos.js?v=3";
 // Agenda, equipe e serviços (app do barbeiro e telas do dono).
 // Recebe as utilidades do app.js por initAgenda(ui), para não duplicar código.
 
@@ -366,6 +367,8 @@ async function renderBarber(me) {
       <a href="/barbeiro/horario" data-go class="${tab === "horario" ? "on" : ""}"><span>🕘</span>Horário</a>
     </nav>`;
 
+  // barbeiro também recebe avisos (recados do dono): pergunta 1 vez por dia até ligar, sem pontos
+  setTimeout(() => pushPrompt(U, 1, "Ligue os avisos no celular para receber na hora os recados da barbearia."), 1200);
   if (tab === "vender") { U.$app.innerHTML = shell(`<div id="sellbox"></div>`); return U.sellPage(document.getElementById("sellbox"), me); }
   if (tab === "comissao") { U.$app.innerHTML = shell(`<div id="cmbox"></div>`); return U.commissionPage(document.getElementById("cmbox"), me); }
   if (tab === "horario") {

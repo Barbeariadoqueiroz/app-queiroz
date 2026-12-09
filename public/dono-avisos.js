@@ -1,7 +1,8 @@
 // Painel do dono: enviar aviso avulso (agora ou agendado), com produto, link, Google, agendar ou cupom; e pedidos da loja.
 import { thumb } from "/fotos.js?v=1";
 let U;
-export function initDonoAvisos(ui) { U = ui; return { ownerCampaigns, ownerOrders }; }
+export function initDonoAvisos(ui) { U = ui; return { ownerCampaigns, ownerOrders, ownerTeamNotices }; }
+const isTeam = (a) => a === "equipe" || String(a).startsWith("barbeiro:");
 
 const cents = (v) => Math.round(Number(String(v || "").replace(/\./g, "").replace(",", ".")) * 100) || 0;
 const dt = (iso) => new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -25,6 +26,8 @@ function couponHealth(cp, products) {
 
 async function ownerCampaigns(el) {
   const [r, links, prods, ag] = await Promise.all([U.api("GET", "/admin/campaigns"), U.api("GET", "/admin/links"), U.api("GET", "/admin/products"), U.api("GET", "/admin/agenda-settings")]);
+  r.campaigns = r.campaigns.filter((c) => !isTeam(c.audience));
+  delete r.audiences.equipe;
   const products = prods.products.filter((p) => p.active);
   const services = ag.services.filter((s) => s.active);
   const f = { title: "", text: "", audience: "todos", type: "nada", productId: products[0]?.id || "", url: "", coupon: false, ckind: "pct", cvalue: "10", cdays: "7", capplies: "tudo", when: "agora", sendAt: "" };
@@ -124,4 +127,54 @@ async function ownerOrders(el) {
     catch (e) { b.disabled = false; U.toast(e.message); }
   }));
   void thumb;
+}
+
+// ---------- Avisos para a equipe (barbeiros) ----------
+const TACT = { nada: "Abrir a agenda dele", comissao: "Abrir a comissão e metas", link: "Abrir um link" };
+async function ownerTeamNotices(el) {
+  const r = await U.api("GET", "/admin/campaigns");
+  const list = r.campaigns.filter((c) => isTeam(c.audience));
+  const f = { title: "", text: "", audience: "equipe", type: "nada", url: "", when: "agora", sendAt: "" };
+  const nameOf = (a) => a === "equipe" ? "toda a equipe" : (r.team.find((t) => `barbeiro:${t.id}` === a)?.name || "barbeiro").split(" ")[0];
+  const draw = () => {
+    const tomorrow = new Date(Date.now() - 3 * 3600e3 + 864e5).toISOString().slice(0, 10);
+    const n = r.counts[f.audience] || 0;
+    el.innerHTML = `<h2 class="page-h">Avisos para a equipe</h2>
+      <p class="note" style="margin-top:0">Chega como notificação no celular do barbeiro. Avisos ligados: ${r.team.map((t) => `${U.esc(t.name.split(" ")[0])} ${t.push ? "🔔" : "<span style='color:var(--muted)'>(desligado)</span>"}`).join(" · ") || "ninguém na equipe"}.</p>
+      ${r.team.some((t) => !t.push) ? `<div class="alert">Quem está "desligado" precisa abrir o app de barbeiro e tocar em <b>Sim, quero receber</b> na janela que aparece. No iPhone, o app tem que estar na Tela de Início.</div>` : ""}
+      <div class="card"><div class="label">Novo aviso</div><div class="form" style="margin-top:8px">
+        <label>Para quem<select id="ta"><option value="equipe" ${f.audience === "equipe" ? "selected" : ""}>Todos os barbeiros (${r.counts.equipe || 0} com avisos)</option>
+          ${r.team.map((t) => `<option value="barbeiro:${t.id}" ${f.audience === `barbeiro:${t.id}` ? "selected" : ""}>${U.esc(t.name)}${t.push ? "" : " (avisos desligados)"}</option>`).join("")}</select></label>
+        <label>Título<input id="tt" maxlength="60" value="${U.esc(f.title)}" placeholder="ex.: Reunião sábado 8h"></label>
+        <label>Texto<textarea id="tx" maxlength="300" rows="3" placeholder="ex.: Chegar 15 minutos antes para alinharmos a semana.">${U.esc(f.text)}</textarea></label>
+        <label>Quando ele tocar<select id="ty">${Object.entries(TACT).map(([k, v]) => `<option value="${k}" ${f.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+        ${f.type === "link" ? `<label>Link<input id="tu" inputmode="url" placeholder="https://…" value="${U.esc(f.url)}"></label>` : ""}
+        <div class="two"><label>Enviar<select id="tw"><option value="agora" ${f.when === "agora" ? "selected" : ""}>Agora</option><option value="agendar" ${f.when === "agendar" ? "selected" : ""}>Agendar dia e hora</option></select></label>
+          ${f.when === "agendar" ? `<label>Dia e hora (Brasília)<input id="ts" type="datetime-local" value="${U.esc(f.sendAt || `${tomorrow}T08:00`)}"></label>` : ""}</div>
+        <button class="btn" id="tsend">${f.when === "agendar" ? "Agendar aviso" : `Enviar agora${n ? "" : " (ninguém com avisos ligados)"}`}</button>
+      </div></div>
+      <div class="card"><div class="label">Avisos enviados e agendados</div>
+        ${list.map((c) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(c.title)}</b><br><small>Para ${U.esc(nameOf(c.audience))} · ${c.status === "agendado" ? `🕒 agendado para ${dt(c.sendAt)}` : c.status === "cancelado" ? "cancelado" : `enviado ${dt(c.sentAt || c.at)} · chegou para ${c.sent} de ${c.people}`}</small></span>
+          <span>${c.status === "agendado" ? `<button class="btn small ghost" data-cancel="${c.id}">Cancelar</button>` : ""}</span></div>`).join("") || `<p class="note">Nenhum aviso para a equipe ainda.</p>`}
+      </div>`;
+    const read = () => {
+      const v = (id) => el.querySelector(id);
+      f.audience = v("#ta").value; f.title = v("#tt").value; f.text = v("#tx").value; f.type = v("#ty").value;
+      if (v("#tu")) f.url = v("#tu").value; f.when = v("#tw").value; if (v("#ts")) f.sendAt = v("#ts").value;
+    };
+    el.querySelectorAll("#ta, #ty, #tw").forEach((x) => (x.onchange = () => { read(); draw(); }));
+    el.querySelector("#tsend").onclick = async (e) => {
+      read(); const btn = e.currentTarget; btn.disabled = true;
+      try {
+        const x = await U.api("POST", "/admin/campaigns", { title: f.title, text: f.text, audience: f.audience, action: { type: f.type, url: f.url }, sendAt: f.when === "agendar" ? (f.sendAt || el.querySelector("#ts").value) : null });
+        U.toast(x.campaign.status === "agendado" ? `Aviso agendado para ${dt(x.campaign.sendAt)}.` : `Aviso enviado: chegou para ${x.campaign.sent} de ${x.campaign.people}.`);
+        ownerTeamNotices(el);
+      } catch (err) { btn.disabled = false; U.toast(err.message); }
+    };
+    el.querySelectorAll("[data-cancel]").forEach((b) => (b.onclick = async () => {
+      if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
+      try { await U.api("DELETE", `/admin/campaigns/${b.dataset.cancel}`); U.toast("Aviso cancelado."); ownerTeamNotices(el); } catch (err) { U.toast(err.message); }
+    }));
+  };
+  draw();
 }

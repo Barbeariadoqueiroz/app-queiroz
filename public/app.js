@@ -1,11 +1,11 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=7";
-import { initAgenda } from "/agenda.js?v=4";
+import { initAgenda } from "/agenda.js?v=5";
 import { initCliente } from "/cliente.js?v=5";
 import { initDonoExtras } from "/dono-extras.js?v=2";
 import { initBarbeiro } from "/barbeiro.js?v=2";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=3";
-import { initDonoAvisos } from "/dono-avisos.js?v=1";
+import { initDonoAvisos } from "/dono-avisos.js?v=2";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -413,7 +413,7 @@ const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vendas", "Vendas de bebidas e produtos"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
-  ["Equipe", [["equipe", "Barbeiros e horários"]]],
+  ["Equipe", [["equipe", "Barbeiros e horários"], ["avisos-equipe", "Avisos para a equipe"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
@@ -452,6 +452,7 @@ async function renderOwner(me) {
     if (sec === "vendas") return await DD.ownerSales(el);
     if (sec === "pedidos") return await DA.ownerOrders(el);
     if (sec === "avisos") return await DA.ownerCampaigns(el);
+    if (sec === "avisos-equipe") return await DA.ownerTeamNotices(el);
     if (sec === "comissao") return await DD.ownerBarberCommission(el, BB.commissionPage);
     if (sec === "produtos") return await DD.ownerProducts(el);
     if (sec === "metas") return await DD.ownerMoney(el);
