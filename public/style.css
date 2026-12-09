@@ -276,3 +276,28 @@ fieldset.svc small { color: var(--muted); margin-left: auto; }
   .dn-label b { font-size: 17px; }
 }
 .preview-bar { background: var(--red); color: #fff; text-align: center; font-size: 13px; font-weight: 600; padding: 6px 10px; }
+
+/* ---------- app do cliente: agendar ---------- */
+.step { margin: 18px 0; }
+.step-h { font-family: var(--serif); font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+.step-sub { font-size: 14px; color: var(--muted); margin: 12px 0 6px; }
+.svc-grid { display: grid; gap: 8px; }
+.svc-pick { display: flex; justify-content: space-between; align-items: center; gap: 10px; text-align: left; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+.svc-pick span { display: grid; } .svc-pick small { color: var(--muted); font-size: 13px; }
+.svc-pick .pr { text-align: right; font-weight: 700; }
+.svc-pick.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.svc-pick.on b::before { content: "✓ "; }
+.days { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory; }
+.day { flex: 0 0 64px; display: grid; justify-items: center; gap: 2px; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 4px; cursor: pointer; scroll-snap-align: start; }
+.day b { font-family: var(--serif); font-size: 22px; } .day small { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+.day.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); } .day.on small { color: var(--on-ink); }
+.day[disabled] { opacity: .4; cursor: not-allowed; }
+.row.total { font-weight: 700; font-size: 17px; } .row.total span:first-child { color: var(--ink); }
+.ok-t { color: var(--green); }
+.pay-opts { display: grid; gap: 8px; }
+.pay-opt { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--line); background: var(--surface); border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+.pay-opt input { margin-top: 4px; width: 18px; height: 18px; } .pay-opt span { display: grid; } .pay-opt small { color: var(--muted); font-size: 13px; }
+.pay-opt.on { border-color: var(--ink); }
+.done-box { text-align: center; padding: 30px 8px; } .done-box .big-ok { width: 72px; height: 72px; border-radius: 50%; background: var(--green); color: #fff; font-size: 40px; display: grid; place-items: center; margin: 0 auto 14px; }
+.appt-card.cancelado { opacity: .6; }
+.next-appt { border: 1.5px solid var(--ink); }

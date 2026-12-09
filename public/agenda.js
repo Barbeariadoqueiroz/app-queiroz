@@ -520,7 +520,7 @@ async function ownerServices(el) {
 async function ownerShop(el) {
   clearInterval(S.timer); S.mount = null;
   const cfg = await U.api("GET", "/admin/agenda-settings");
-  el.innerHTML = `<h2 class="page-h">Horário da barbearia</h2>
+  el.innerHTML = `<h2 class="page-h">Horário e regras da agenda</h2>
     <p class="note" style="margin-top:0">É o limite geral. O horário de cada barbeiro fica em Equipe.</p>
     <div class="card" id="shop">${hoursEditor(cfg.shop, { withBreak: false, shopMode: true })}</div>
     <h3 style="margin:18px 0 8px">Regras da agenda</h3>
@@ -529,6 +529,16 @@ async function ownerShop(el) {
       <label>Cliente pode marcar com até quantos dias de antecedência<input name="bookAheadDays" type="number" min="1" max="120" value="${cfg.bookAheadDays}"></label>
       <label>Cancelar ou remarcar é livre até quantas horas antes<input name="cancelHours" type="number" min="0" max="48" value="${cfg.cancelHours}"></label>
       <label class="check"><input type="checkbox" name="barberEditsHours" ${cfg.barberEditsHours ? "checked" : ""}> Barbeiro pode ajustar o próprio horário (você recebe aviso)</label>
+      <label class="check"><input type="checkbox" name="noShowSpendsWeek" ${cfg.noShowSpendsWeek ? "checked" : ""}> Assinante que falta sem cancelar perde o corte da semana</label>
+    </div>
+    <h3 style="margin:18px 0 8px">Pagamento do avulso no app do cliente</h3>
+    <div class="card form" id="pay">
+      <label class="check"><input type="checkbox" name="pix" ${cfg.payOptions.pix ? "checked" : ""}> Pix antecipado (InfinitePay)</label>
+      <label class="check"><input type="checkbox" name="cartao" ${cfg.payOptions.cartao ? "checked" : ""}> Cartão antecipado (InfinitePay)</label>
+      <label class="check"><input type="checkbox" name="dinheiro" ${cfg.payOptions.dinheiro ? "checked" : ""}> Dinheiro na barbearia (com “precisa de troco?”)</label>
+      <label>Tempo para pagar o Pix/cartão antes de soltar o horário (minutos)<input name="holdMinutes" type="number" min="5" max="60" value="${cfg.holdMinutes}"></label>
+      <label class="check"><input type="checkbox" name="allowRefund" ${cfg.allowRefund ? "checked" : ""}> Quem pagou adiantado e cancelou a tempo pode pedir o dinheiro de volta (desligado = só crédito no app)</label>
+      <label>Aviso que aparece antes de cancelar <span class="hint">{horas} vira o prazo</span><textarea name="cancelText" style="min-height:90px">${U.esc(cfg.cancelText)}</textarea></label>
     </div>
     <button class="btn block" id="save">Salvar</button>`;
   const shop = el.querySelector("#shop"), rules = el.querySelector("#rules");
@@ -536,7 +546,9 @@ async function ownerShop(el) {
   el.querySelector("#save").onclick = async () => {
     const q = (n) => rules.querySelector(`[name=${n}]`);
     try {
-      await U.api("PUT", "/admin/agenda-settings", { shop: readHours(shop), slotMin: q("slotMin").value, bookAheadDays: q("bookAheadDays").value, cancelHours: q("cancelHours").value, barberEditsHours: q("barberEditsHours").checked });
+      const pq = (n) => el.querySelector(`#pay [name=${n}]`);
+      await U.api("PUT", "/admin/agenda-settings", { shop: readHours(shop), slotMin: q("slotMin").value, bookAheadDays: q("bookAheadDays").value, cancelHours: q("cancelHours").value, barberEditsHours: q("barberEditsHours").checked,
+        noShowSpendsWeek: q("noShowSpendsWeek").checked, payOptions: { pix: pq("pix").checked, cartao: pq("cartao").checked, dinheiro: pq("dinheiro").checked }, holdMinutes: pq("holdMinutes").value, allowRefund: pq("allowRefund").checked, cancelText: pq("cancelText").value });
       U.toast("Salvo.");
     } catch (e) { U.toast(e.message); }
   };

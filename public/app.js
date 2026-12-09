@@ -1,6 +1,7 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=5";
 import { initAgenda } from "/agenda.js?v=1";
+import { initCliente } from "/cliente.js?v=1";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -93,6 +94,9 @@ const AG = initAgenda({
   $app, me: () => ME?.user || {}, plans: () => CONFIG.plans,
 });
 
+const CL_UI = { api, esc, brl, toast, wa, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
+const CL = initCliente(CL_UI);
+
 // ---------- roteamento ----------
 async function render() {
   const p = location.pathname;
@@ -106,7 +110,7 @@ async function render() {
     ME = me;
     if (me.user.role === "dono") { if (!p.startsWith("/painel")) history.replaceState({}, "", "/painel"); return renderOwner(me); }
     if (me.user.role === "barbeiro") { if (!p.startsWith("/barbeiro")) history.replaceState({}, "", "/barbeiro"); return AG.renderBarber(me); }
-    if (p !== "/app") history.replaceState({}, "", "/app");
+    if (!p.startsWith("/app")) history.replaceState({}, "", "/app");
     if (me.needsBirthDate) return renderBirth(me.user);
     return renderClient(me);
   } catch (e) {
@@ -289,31 +293,22 @@ async function renderAccess(token) {
 // ---------- cliente ----------
 function renderClient(me) {
   const { user: u, status: s, payments } = me;
-  if (s.state === "sem_plano") {
-    $app.innerHTML = `${topBar(u.name)}<div class="wrap">
-      <div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
+  const tab = location.pathname.split("/")[2] || "";
+  const home = () => {
+    if (s.state === "sem_plano") {
+      return `<div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
       <div class="card"><div class="label">Clube de assinatura</div><h2 style="margin-top:4px">Corte o mês todo por um valor fixo</h2>
       ${CONFIG.plans.map((p) => `<div class="row"><span>${esc(p.name)}</span><span>${brl(p.price)} / mês</span></div>`).join("")}
-      <p class="note">Fale com a barbearia para entrar no clube.</p></div>
-      <div class="stack"><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber mais sobre o clube de assinatura.")}">Quero assinar</a>
-      ${CONFIG.agendaUrl ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${esc(CONFIG.agendaUrl)}">Agendar horário</a>` : `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero agendar um horário.")}">Agendar pelo WhatsApp</a>`}</div></div>`;
-    return;
-  }
-  const isCard = u.method === "cartao";
-  const red = ["atrasado", "pausado"].includes(s.state);
-  const payBtn = s.payCycle
-    ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(u.price)} (${esc(s.payCycleLabel)})</button>
-       <p class="note">Abre o pagamento seguro da InfinitePay (Pix ou cartão). A confirmação chega sozinha no app.</p>`
-    : "";
-  const agenda = s.canSchedule
-    ? (CONFIG.agendaUrl
-        ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${esc(CONFIG.agendaUrl)}">Agendar horário</a>`
-        : `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero agendar um horário.")}">Agendar pelo WhatsApp</a>`)
-    : `<button class="btn ghost block" disabled>Agendar horário</button><p class="note">Pague a mensalidade para voltar a agendar pelo plano.</p>`;
-
-  $app.innerHTML = `${topBar(u.name)}
-  <div class="wrap">
-    <div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
+      <p class="note">Fale com a barbearia para entrar no clube.</p>
+      <a class="btn ghost block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber mais sobre o clube de assinatura.")}">Quero assinar</a></div>`;
+    }
+    const isCard = u.method === "cartao";
+    const red = ["atrasado", "pausado"].includes(s.state);
+    const payBtn = s.payCycle
+      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(u.price)} (${esc(s.payCycleLabel)})</button>
+         <p class="note">Abre o pagamento seguro da InfinitePay (Pix ou cartão). A confirmação chega sozinha no app.</p>`
+      : "";
+    return `<div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
     ${s.warn ? `<div class="alert ${red ? "red" : ""}">${esc(s.warn)}</div>` : ""}
     <div class="card">
       <div class="plan-head"><div><div class="label">Seu plano</div><h2 style="margin-top:4px">${esc(u.planName)}</h2></div>${chip(s.state)}</div>
@@ -321,23 +316,24 @@ function renderClient(me) {
       <div class="row"><span>Forma de pagamento</span><span>${isCard ? "Cartão (automático)" : "Pix"}</span></div>
       <div class="row"><span>${s.payCycle ? "Vencimento" : "Próximo vencimento"}</span><span>${esc(s.nextDueLabel || "")}</span></div>
       ${isCard && !s.payCycle ? `<p class="note">A mensalidade é cobrada no seu cartão todo dia 8 pela InfinitePay.</p>` : ""}
+      ${s.state === "pausado" ? `<p class="note">Com o plano pausado, você ainda pode agendar pagando o preço avulso.</p>` : ""}
+      ${payBtn ? `<div class="stack" style="margin-top:12px">${payBtn}</div>` : ""}
     </div>
-    <div class="stack">${payBtn}${agenda}</div>
-    <div class="section-title"><h3>Pagamentos</h3></div>
-    <div class="card" style="padding:6px 18px">
+    <details class="card" style="padding:12px 18px"><summary style="cursor:pointer;font-weight:600">Pagamentos da mensalidade</summary>
       ${payments.length ? `<ul class="history">${payments.map((p) => `<li><div><b>${esc(p.cycleLabel)}</b><small>${fmtDate(p.paidAt)} · ${esc(METHOD[p.method] || "Pix")}</small></div>
         <div style="text-align:right">${brl(p.amount)}${p.receiptUrl ? `<small><a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener">comprovante</a></small>` : ""}</div></li>`).join("")}</ul>`
       : `<div class="empty">Nenhum pagamento pelo app ainda.</div>`}
-    </div>
-    <p class="note" style="text-align:center;margin-top:20px">Dúvidas? <a target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Tenho uma dúvida sobre o meu plano.")}">Fale com a barbearia</a></p>
-  </div>`;
-
-  const b = $app.querySelector("[data-act=pay]");
-  if (b) b.onclick = async () => {
-    b.disabled = true; b.textContent = "Abrindo pagamento…";
-    try { const r = await api("POST", "/pay"); location.href = r.url; }
-    catch (e) { toast(e.message); b.disabled = false; b.textContent = "Pagar plano"; }
+    </details>`;
   };
+  CL_UI.bindHome = () => {
+    const b = $app.querySelector("[data-act=pay]");
+    if (b) b.onclick = async () => {
+      b.disabled = true; b.textContent = "Abrindo pagamento…";
+      try { const r = await api("POST", "/pay"); location.href = r.url; }
+      catch (e) { toast(e.message); b.disabled = false; b.textContent = "Pagar plano"; }
+    };
+  };
+  return CL.renderClientApp(me, tab, home);
 }
 
 // ---------- volta do pagamento ----------
@@ -350,14 +346,14 @@ async function renderReturn() {
       const r = await api("POST", "/pay/confirm", {
         order_nsu: q.get("order_nsu"), transaction_nsu: q.get("transaction_nsu"), slug: q.get("slug"), receipt_url: q.get("receipt_url"),
       });
-      paid = r.paid; label = r.cycleLabel;
+      paid = r.paid; label = r.cycleLabel; var kind = r.kind, rr = r;
     } catch (e) { if (e.status === 401) return go("/entrar", true); }
     if (!paid) await new Promise((r) => setTimeout(r, 2500));
   }
   $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
     <h1>${paid ? "Pagamento confirmado" : "Pagamento em análise"}</h1>
-    <p class="sub">${paid ? `Mensalidade de ${esc(label)} paga. Obrigado!` : "Ainda não recebemos a confirmação da InfinitePay. Assim que chegar, o app atualiza sozinho."}</p>
-    <div style="width:100%;max-width:360px"><a class="btn block" href="/app" data-go>Voltar ao app</a></div></section>`;
+    <p class="sub">${paid ? (kind === "appt" ? (rr.status === "cancelado" ? "O pagamento chegou depois do prazo e o horário já tinha sido ocupado. O valor virou crédito no app para você marcar outro." : `Horário garantido: ${esc(rr.date.split("-").reverse().slice(0, 2).join("/"))} às ${esc(rr.start)}. Obrigado!`) : `Mensalidade de ${esc(label)} paga. Obrigado!`) : "Ainda não recebemos a confirmação da InfinitePay. Assim que chegar, o app atualiza sozinho."}</p>
+    <div style="width:100%;max-width:360px"><a class="btn block" href="${kind === "appt" ? "/app/horarios" : "/app"}" data-go>Voltar ao app</a></div></section>`;
 }
 
 // ---------- painel do dono ----------
@@ -384,7 +380,7 @@ const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["horario", "Horário da barbearia"], ["mensagens", "Mensagens"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 
@@ -428,13 +424,21 @@ async function renderOwner(me) {
 /** Avisos no topo da agenda: quem esqueceu o código e mudanças feitas pelos barbeiros. */
 function ownerAlerts() {
   const d = OWNER.data;
-  const rr = d.resetRequests || [], nt = d.notices || [];
+  const rr = d.resetRequests || [], nt = d.notices || [], rf = d.refunds || [];
   setTimeout(() => {
     document.querySelectorAll("[data-reset-send]").forEach((b) => (b.onclick = () => sendReset(b.dataset.resetSend, b.dataset.role)));
     document.querySelectorAll("[data-reset-skip]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/reset-requests/${b.dataset.resetSkip}`).catch(() => {}); renderOwner(); }));
+    document.querySelectorAll("[data-refund]").forEach((b) => (b.onclick = async () => {
+      if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar: já devolvi"; return; }
+      try { await api("POST", `/admin/refunds/${encodeURIComponent(b.dataset.refund)}/done`); toast("Marcado como devolvido."); renderOwner(); } catch (e) { toast(e.message); }
+    }));
     document.querySelectorAll("[data-notice]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/notices/${encodeURIComponent(b.dataset.notice)}`).catch(() => {}); b.closest(".nrow").remove(); }));
   });
-  return `${rr.length ? `<div class="alert"><b>${rr.length === 1 ? "1 pessoa esqueceu o código" : `${rr.length} pessoas esqueceram o código`}</b>
+  return `${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
+    <p style="margin:4px 0 8px;font-size:14px">O cliente cancelou a tempo e escolheu o dinheiro de volta. Faça o estorno no app da InfinitePay (ou na Conta Web) e depois toque em “Já devolvi”.</p>
+    ${rf.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="flex:1;min-width:160px">${esc(r.name)} · <b>${brl(r.amount)}</b> <small>(${esc(r.method === "cartao" || r.method === "credit_card" ? "cartão" : "Pix")}, ${fmtDate(r.at)})</small></span>
+      ${r.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="${wa(r.phone, `Olá, ${r.name.split(" ")[0]}! Já fizemos a devolução de ${brl(r.amount)} do seu horário cancelado.`)}">Avisar</a>` : ""}
+      <button class="btn small" data-refund="${esc(r.key)}">Já devolvi</button></div>`).join("")}</div>` : ""}${rr.length ? `<div class="alert"><b>${rr.length === 1 ? "1 pessoa esqueceu o código" : `${rr.length} pessoas esqueceram o código`}</b>
     <div style="display:grid;gap:8px;margin-top:10px">${rr.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:140px">${esc(r.name)}${r.role === "barbeiro" ? " (barbeiro)" : ""} <small style="color:var(--muted)">${esc(r.phoneLabel)}</small></span>
       <button class="btn small" data-reset-send="${r.id}" data-role="${r.role}">Mandar link novo</button><button class="btn small ghost" data-reset-skip="${r.id}">Ignorar</button></div>`).join("")}</div></div>` : ""}
   ${nt.length ? `<div class="alert">${nt.map((n) => `<div class="nrow" style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:4px 0"><span>${esc(n.text)} <small style="color:var(--muted)">${fmtDate(n.at)}</small></span><button class="btn small ghost" data-notice="${esc(n.key)}">Ok</button></div>`).join("")}</div>` : ""}`;
