@@ -1,0 +1,665 @@
+// App da Barbearia do Queiroz — PWA sem build (JS puro).
+import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=5";
+
+const $app = document.getElementById("app");
+const $sheet = document.getElementById("sheet-root");
+let CONFIG = { whatsapp: "5521964368195", agendaUrl: null, plans: [] };
+
+// ---------- utilidades ----------
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const brl = (c) => ((c || 0) / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "");
+const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const cycleLabel = (c) => { const [y, m] = c.split("-").map(Number); return `${MONTHS[m - 1]}/${y}`; };
+const addMonths = (c, n) => { const [y, m] = c.split("-").map(Number); const i = y * 12 + m - 1 + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`; };
+const wa = (phone, text) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
+const METHOD = { pix: "Pix", cartao: "Cartão", dinheiro: "Dinheiro", outro: "Outro", credit_card: "Cartão" };
+
+// ---------- modo claro / escuro ----------
+const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
+const isDark = () => document.documentElement.dataset.theme === "dark";
+function themeButton() {
+  return `<button type="button" class="theme-btn" data-act="theme" aria-label="${isDark() ? "Mudar para modo claro" : "Mudar para modo escuro"}" title="${isDark() ? "Modo claro" : "Modo escuro"}">${isDark() ? SUN : MOON}</button>`;
+}
+function applyThemeColor() {
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = isDark() ? "#f6f5f2" : "#0b0b0b";
+}
+function toggleTheme() {
+  const dark = !isDark();
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  try { localStorage.setItem("tema", dark ? "escuro" : "claro"); } catch {}
+  applyThemeColor();
+  document.querySelectorAll("[data-act=theme]").forEach((b) => (b.outerHTML = themeButton()));
+}
+applyThemeColor();
+
+function maskPhone(v) {
+  const d = v.replace(/\D/g, "").slice(0, 11);
+  if (d.length <= 2) return d ? `(${d}` : "";
+  if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}`;
+}
+
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+async function api(method, path, body) {
+  const res = await fetch(`/api${path}`, {
+    method, credentials: "same-origin",
+    headers: body ? { "content-type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (!res.ok) { const e = new Error(data.error || "Algo deu errado. Tente de novo."); e.status = res.status; throw e; }
+  return data;
+}
+
+function go(path, replace = false) {
+  if (replace) history.replaceState({}, "", path); else history.pushState({}, "", path);
+  render();
+}
+window.addEventListener("popstate", render);
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-go]");
+  if (a) { e.preventDefault(); go(a.getAttribute("href")); }
+});
+
+const STATE_CHIP = {
+  em_dia: ["ok", "Em dia"], sem_plano: ["off", "Sem plano"], a_vencer: ["neutral", "Vence dia 8"], vence_hoje: ["neutral", "Vence hoje"],
+  atrasado: ["bad", "PIX ATRASADO"], pausado: ["bad", "Plano pausado"], inativo: ["off", "Inativo"],
+};
+const chip = (state) => { const [cls, txt] = STATE_CHIP[state] || ["neutral", state]; return `<span class="chip ${cls}">${esc(txt)}</span>`; };
+
+function topBar(sub) {
+  return `<header class="top"><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${esc(sub)}</span></div>${themeButton()}<button data-act="logout">Sair</button></header>`;
+}
+
+document.addEventListener("click", async (e) => {
+  if (e.target.closest("[data-act=theme]")) { toggleTheme(); return; }
+  if (e.target.closest("[data-act=logout]")) { await api("POST", "/logout").catch(() => {}); go("/entrar", true); }
+});
+
+// ---------- roteamento ----------
+async function render() {
+  const p = location.pathname;
+  closeSheet();
+  try {
+    if (p.startsWith("/acesso/")) return renderAccess(decodeURIComponent(p.split("/")[2] || ""));
+    if (p === "/entrar") return renderLogin();
+    if (p === "/retorno") return renderReturn();
+    let me;
+    try { me = await api("GET", "/me"); } catch (e) { if (e.status === 401) return go("/entrar", true); throw e; }
+    if (me.user.role === "dono") { if (p !== "/painel") history.replaceState({}, "", "/painel"); return renderOwner(me); }
+    if (p !== "/app") history.replaceState({}, "", "/app");
+    if (me.needsBirthDate) return renderBirth(me.user);
+    return renderClient(me);
+  } catch (e) {
+    $app.innerHTML = `<div class="wrap"><div class="alert red">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Tentar de novo</button></div>`;
+  }
+}
+
+// ---------- entrar ----------
+function renderLogin(errorMsg = "") {
+  $app.innerHTML = `
+  <section class="hero">${themeButton()}
+    <img src="/img/logo.png" alt="Barbearia do Queiroz">
+    <p class="kicker">Seja bem-vindo à</p>
+    <h1>Barbearia do Queiroz</h1>
+    <p class="sub">Seu plano, seus pagamentos e seus horários na palma da mão.</p>
+    <form id="f" novalidate>
+      ${errorMsg ? `<div class="err">${esc(errorMsg)}</div>` : ""}
+      <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" required></label>
+      <label>Código de 4 números<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••" required></label>
+      <button class="btn block" type="submit">Entrar</button>
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <button class="link" type="button" id="help">Primeiro acesso?</button>
+        <button class="link" type="button" id="forgot">Esqueci meu código</button>
+      </div>
+    </form>
+    <div class="help" id="helpbox" hidden>
+      O acesso é liberado pela barbearia. Peça o seu link pelo WhatsApp: ele chega no seu celular e você cria o código na hora.
+      <div style="margin-top:12px"><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero o link de acesso ao app da Barbearia do Queiroz.")}">Pedir acesso no WhatsApp</a></div>
+    </div>
+  </section>`;
+  const f = document.getElementById("f");
+  f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
+  document.getElementById("help").onclick = () => (document.getElementById("helpbox").hidden = false);
+  document.getElementById("forgot").onclick = () => renderForgot(f.phone.value);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
+    try {
+      const r = await api("POST", "/login", { phone: f.phone.value, pin: f.pin.value });
+      go(r.role === "dono" ? "/painel" : "/app", true);
+    } catch (err) { renderLogin(err.message); }
+  };
+}
+
+// ---------- esqueci meu código ----------
+function renderForgot(phone = "", err = "") {
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    <h1>Esqueci meu código</h1>
+    <p class="sub">Informe seu celular. A barbearia recebe o pedido e te manda um link novo pelo WhatsApp para você criar outro código.</p>
+    <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
+      <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" value="${esc(phone)}" required></label>
+      <button class="btn block" type="submit">Pedir código novo</button>
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <a class="link" href="/entrar" data-go>Voltar</a>
+        <button class="link" type="button" id="owner">Sou o dono</button>
+      </div>
+    </form></section>`;
+  const f = document.getElementById("f");
+  f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
+  document.getElementById("owner").onclick = () => renderOwnerRecover(f.phone.value);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("POST", "/forgot", { phone: f.phone.value });
+      const msg = `Olá! Esqueci meu código do app da Barbearia do Queiroz. Meu celular é ${f.phone.value}. Pode me mandar um link novo?`;
+      $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+        <h1>Pedido enviado</h1>
+        <p class="sub">Se esse celular tiver cadastro, o pedido já aparece no painel da barbearia. Para ser mais rápido, avise também pelo WhatsApp:</p>
+        <div style="width:100%;max-width:360px;display:grid;gap:10px">
+          <a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, msg)}">Avisar no WhatsApp</a>
+          <a class="link" style="text-align:center" href="/entrar" data-go>Voltar para entrar</a></div></section>`;
+    } catch (er) { renderForgot(f.phone.value, er.message); }
+  };
+}
+
+function renderOwnerRecover(phone = "", err = "") {
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    <h1>Recuperar acesso do dono</h1>
+    <p class="sub">Use um dos códigos de recuperação que você guardou quando criou o acesso. Cada um vale uma vez.</p>
+    <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
+      <label>Seu celular<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" value="${esc(phone)}" required></label>
+      <label>Código de recuperação<input name="code" autocapitalize="characters" autocomplete="one-time-code" placeholder="ABCD-1234" required></label>
+      <label>Novo código (4 números)<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
+      <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
+      <button class="btn block" type="submit">Salvar e entrar</button>
+      <a class="link" style="text-align:center" href="/entrar" data-go>Voltar</a>
+    </form></section>`;
+  const f = document.getElementById("f");
+  f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!/^\d{4}$/.test(f.pin.value)) return renderOwnerRecover(f.phone.value, "O código precisa ter 4 números.");
+    if (f.pin.value !== f.pin2.value) return renderOwnerRecover(f.phone.value, "Os dois códigos não são iguais.");
+    try {
+      const r = await api("POST", "/forgot/owner", { phone: f.phone.value, code: f.code.value, pin: f.pin.value });
+      toast(r.recoveryLeft <= 2 ? `Pronto! Restam ${r.recoveryLeft} códigos de recuperação. Gere novos no painel.` : "Pronto! Código novo salvo.");
+      go("/painel", true);
+    } catch (er) { renderOwnerRecover(f.phone.value, er.message); }
+  };
+}
+
+function showRecoveryCodes(codes, after) {
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    <h1>Guarde estes códigos</h1>
+    <p class="sub">Se um dia você esquecer o seu código de 4 números, entra com um destes. Cada um vale uma vez. Tire um print ou anote num lugar seguro. Eles não aparecem de novo.</p>
+    <div class="help" style="font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.08em;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center">${codes.map((c) => `<span>${esc(c)}</span>`).join("")}</div>
+    <div style="width:100%;max-width:360px;display:grid;gap:10px;margin-top:16px">
+      <button class="btn block" id="copy" type="button">Copiar códigos</button>
+      <button class="link" id="done" type="button">Já guardei, continuar</button></div></section>`;
+  document.getElementById("copy").onclick = async () => { try { await navigator.clipboard.writeText(codes.join("\n")); toast("Copiado."); } catch { toast("Não deu para copiar. Tire um print."); } };
+  document.getElementById("done").onclick = after;
+}
+
+function maskDate(v) {
+  const d = v.replace(/\D/g, "").slice(0, 8);
+  return d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, 2)}/${d.slice(2)}` : `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
+}
+const BIRTH_FIELD = `<label>Data de nascimento<input name="birth" type="text" inputmode="numeric" autocomplete="bday" placeholder="dd/mm/aaaa" maxlength="10" required></label>`;
+
+// ---------- completar cadastro (obrigatório) ----------
+function renderBirth(user, err = "") {
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    <p class="kicker">Seja bem-vindo à</p><h1>Barbearia do Queiroz</h1>
+    <p class="sub">${esc(user.name.split(" ")[0])}, falta só um dado para liberar o seu acesso ao app.</p>
+    <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}${BIRTH_FIELD}
+      <button class="btn block" type="submit">Liberar meu acesso</button></form></section>`;
+  const f = document.getElementById("f");
+  f.birth.addEventListener("input", (e) => (e.target.value = maskDate(e.target.value)));
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("POST", "/me/birthdate", { birthDate: f.birth.value }); render(); }
+    catch (er) { renderBirth(user, er.message); }
+  };
+}
+
+// ---------- primeiro acesso ----------
+async function renderAccess(token) {
+  let info;
+  try { info = await api("GET", `/access/${encodeURIComponent(token)}`); } catch { info = { valid: false }; }
+  if (!info.valid) {
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt=""><h1>Link expirado</h1>
+      <p class="sub">Este link já foi usado ou passou da validade.</p>
+      <div style="width:100%;max-width:360px;display:grid;gap:10px">
+        <a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Meu link de acesso ao app expirou, pode me mandar outro?")}">Pedir outro no WhatsApp</a>
+        <a class="link" style="text-align:center" href="/entrar" data-go>Já tenho código, quero entrar</a></div></section>`;
+    return;
+  }
+  const draw = (err = "") => {
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+      <h1>${info.setup ? "Acesso do dono" : `Olá, ${esc(info.name)}!`}</h1>
+      <p class="sub">${info.setup ? "Cadastre seu nome, celular e um código." : "Crie um código de 4 números e informe sua data de nascimento para liberar o app."}</p>
+      <form id="f" novalidate>
+        ${err ? `<div class="err">${esc(err)}</div>` : ""}
+        ${info.setup ? `<label>Seu nome<input name="name" autocomplete="name" required></label>
+        <label>Seu celular com DDD<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" required></label>` : ""}
+        <label>Código (4 números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
+        <label>Repita o código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
+        ${info.needsBirthDate ? BIRTH_FIELD : ""}
+        <button class="btn block" type="submit">Salvar e entrar</button>
+      </form></section>`;
+    const f = document.getElementById("f");
+    if (f.phone) f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
+    if (f.birth) f.birth.addEventListener("input", (e) => (e.target.value = maskDate(e.target.value)));
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!/^\d{4}$/.test(f.pin.value)) return draw("O código precisa ter 4 números.");
+      if (f.pin.value !== f.pin2.value) return draw("Os dois códigos não são iguais.");
+      if (f.birth && !/^\d{2}\/\d{2}\/\d{4}$/.test(f.birth.value)) return draw("Informe a data de nascimento (dd/mm/aaaa).");
+      try {
+        const r = await api("POST", `/access/${encodeURIComponent(token)}`, { pin: f.pin.value, name: f.name?.value, phone: f.phone?.value, birthDate: f.birth?.value });
+        toast("Pronto! Guarde seu código.");
+        if (r.recoveryCodes) return showRecoveryCodes(r.recoveryCodes, () => go("/painel", true));
+        go(r.role === "dono" ? "/painel" : "/app", true);
+      } catch (err) { draw(err.message); }
+    };
+  };
+  draw();
+}
+
+// ---------- cliente ----------
+function renderClient(me) {
+  const { user: u, status: s, payments } = me;
+  if (s.state === "sem_plano") {
+    $app.innerHTML = `${topBar(u.name)}<div class="wrap">
+      <div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
+      <div class="card"><div class="label">Clube de assinatura</div><h2 style="margin-top:4px">Corte o mês todo por um valor fixo</h2>
+      ${CONFIG.plans.map((p) => `<div class="row"><span>${esc(p.name)}</span><span>${brl(p.price)} / mês</span></div>`).join("")}
+      <p class="note">Fale com a barbearia para entrar no clube.</p></div>
+      <div class="stack"><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber mais sobre o clube de assinatura.")}">Quero assinar</a>
+      ${CONFIG.agendaUrl ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${esc(CONFIG.agendaUrl)}">Agendar horário</a>` : `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero agendar um horário.")}">Agendar pelo WhatsApp</a>`}</div></div>`;
+    return;
+  }
+  const isCard = u.method === "cartao";
+  const red = ["atrasado", "pausado"].includes(s.state);
+  const payBtn = s.payCycle
+    ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(u.price)} (${esc(s.payCycleLabel)})</button>
+       <p class="note">Abre o pagamento seguro da InfinitePay (Pix ou cartão). A confirmação chega sozinha no app.</p>`
+    : "";
+  const agenda = s.canSchedule
+    ? (CONFIG.agendaUrl
+        ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${esc(CONFIG.agendaUrl)}">Agendar horário</a>`
+        : `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero agendar um horário.")}">Agendar pelo WhatsApp</a>`)
+    : `<button class="btn ghost block" disabled>Agendar horário</button><p class="note">Pague a mensalidade para voltar a agendar pelo plano.</p>`;
+
+  $app.innerHTML = `${topBar(u.name)}
+  <div class="wrap">
+    <div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
+    ${s.warn ? `<div class="alert ${red ? "red" : ""}">${esc(s.warn)}</div>` : ""}
+    <div class="card">
+      <div class="plan-head"><div><div class="label">Seu plano</div><h2 style="margin-top:4px">${esc(u.planName)}</h2></div>${chip(s.state)}</div>
+      <div class="price">${brl(u.price)} <small>/ mês</small></div>
+      <div class="row"><span>Forma de pagamento</span><span>${isCard ? "Cartão (automático)" : "Pix"}</span></div>
+      <div class="row"><span>${s.payCycle ? "Vencimento" : "Próximo vencimento"}</span><span>${esc(s.nextDueLabel || "")}</span></div>
+      ${isCard && !s.payCycle ? `<p class="note">A mensalidade é cobrada no seu cartão todo dia 8 pela InfinitePay.</p>` : ""}
+    </div>
+    <div class="stack">${payBtn}${agenda}</div>
+    <div class="section-title"><h3>Pagamentos</h3></div>
+    <div class="card" style="padding:6px 18px">
+      ${payments.length ? `<ul class="history">${payments.map((p) => `<li><div><b>${esc(p.cycleLabel)}</b><small>${fmtDate(p.paidAt)} · ${esc(METHOD[p.method] || "Pix")}</small></div>
+        <div style="text-align:right">${brl(p.amount)}${p.receiptUrl ? `<small><a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener">comprovante</a></small>` : ""}</div></li>`).join("")}</ul>`
+      : `<div class="empty">Nenhum pagamento pelo app ainda.</div>`}
+    </div>
+    <p class="note" style="text-align:center;margin-top:20px">Dúvidas? <a target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Tenho uma dúvida sobre o meu plano.")}">Fale com a barbearia</a></p>
+  </div>`;
+
+  const b = $app.querySelector("[data-act=pay]");
+  if (b) b.onclick = async () => {
+    b.disabled = true; b.textContent = "Abrindo pagamento…";
+    try { const r = await api("POST", "/pay"); location.href = r.url; }
+    catch (e) { toast(e.message); b.disabled = false; b.textContent = "Pagar plano"; }
+  };
+}
+
+// ---------- volta do pagamento ----------
+async function renderReturn() {
+  const q = new URLSearchParams(location.search);
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt=""><h1>Conferindo pagamento…</h1><p class="sub">Só um instante.</p></section>`;
+  let paid = false, label = "";
+  for (let i = 0; i < 4 && !paid; i++) {
+    try {
+      const r = await api("POST", "/pay/confirm", {
+        order_nsu: q.get("order_nsu"), transaction_nsu: q.get("transaction_nsu"), slug: q.get("slug"), receipt_url: q.get("receipt_url"),
+      });
+      paid = r.paid; label = r.cycleLabel;
+    } catch (e) { if (e.status === 401) return go("/entrar", true); }
+    if (!paid) await new Promise((r) => setTimeout(r, 2500));
+  }
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    <h1>${paid ? "Pagamento confirmado" : "Pagamento em análise"}</h1>
+    <p class="sub">${paid ? `Mensalidade de ${esc(label)} paga. Obrigado!` : "Ainda não recebemos a confirmação da InfinitePay. Assim que chegar, o app atualiza sozinho."}</p>
+    <div style="width:100%;max-width:360px"><a class="btn block" href="/app" data-go>Voltar ao app</a></div></section>`;
+}
+
+// ---------- painel do dono ----------
+let OWNER = { data: null, filter: "todos", q: "" };
+const FILTERS = {
+  todos: (c) => c.active,
+  assinantes: (c) => c.active && c.plan !== "nenhum",
+  sem_plano: (c) => c.active && c.plan === "nenhum",
+  cobrar: (c) => c.active && ["a_vencer", "vence_hoje", "atrasado", "pausado"].includes(c.status.state),
+  atrasado: (c) => c.status.state === "atrasado",
+  pausado: (c) => c.status.state === "pausado",
+  em_dia: (c) => c.status.state === "em_dia",
+  pix: (c) => c.active && c.method === "pix",
+  cartao: (c) => c.active && c.method === "cartao",
+  inativo: (c) => !c.active,
+  homens: (c) => c.active && c.sex === "M",
+  mulheres: (c) => c.active && c.sex === "F",
+  semsexo: (c) => c.active && !c.sex,
+};
+
+async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
+
+async function renderOwner(me) {
+  if (me) OWNER.me = me.user;
+  await loadOwner();
+  drawOwner();
+}
+
+const MSG_FOR_STATE = { a_vencer: "pix_a_vencer", vence_hoje: "pix_vence_hoje", atrasado: "pix_atrasado", pausado: "pix_pausado" };
+
+function reminderText(c) {
+  const id = MSG_FOR_STATE[c.status.state];
+  const texts = OWNER.data.messages?.texts || messageDefaults().texts;
+  if (!id) return `Olá, ${c.name.split(" ")[0]}! `;
+  const cyc = c.status.payCycle || c.status.cycle;
+  return fill(texts[id], {
+    cliente: c.name.split(" ")[0], nome_completo: c.name, plano: c.planName, valor: brl(c.price),
+    vencimento: cyc ? `08/${cyc.slice(5)}/${cyc.slice(0, 4)}` : "", link: `${location.origin}/app`, barbearia: "Barbearia do Queiroz",
+  });
+}
+
+function drawOwner() {
+  const d = OWNER.data, s = d.summary;
+  const list = d.clients.filter(FILTERS[OWNER.filter]).filter((c) => {
+    if (!OWNER.q) return true;
+    const q = OWNER.q.toLowerCase(), digits = OWNER.q.replace(/\D/g, "");
+    return c.name.toLowerCase().includes(q) || (digits && c.phone.includes(digits));
+  });
+  const tile = (key, num, label, red) => `<button class="tile ${red && num ? "red" : ""} ${OWNER.filter === key ? "on" : ""}" data-filter="${key}"><b>${num}</b><span>${label}</span></button>`;
+  const cobrar = s.a_vencer + s.vence_hoje + s.atrasado + s.pausado;
+  $app.innerHTML = `${topBar(`Painel do dono · hoje ${d.today}`)}
+  <div class="wrap wide">
+    <div class="tiles">
+      ${tile("assinantes", s.assinantes, "Assinantes")}
+      ${tile("em_dia", s.em_dia, "Em dia")}
+      ${tile("cobrar", cobrar, "Precisam de lembrete")}
+      ${tile("atrasado", s.atrasado, "Atrasados (9 a 11)", true)}
+      ${tile("pausado", s.pausado, "Pausados", true)}
+      <div class="tile" style="cursor:default"><b style="font-size:20px">${esc(s.recebidoAppLabel)}</b><span>Recebido em ${esc(d.cycleLabel)}</span></div>
+    </div>
+    <div class="toolbar">
+      <input type="search" id="q" placeholder="Buscar nome ou celular" value="${esc(OWNER.q)}">
+      <button class="btn small" data-act="new">+ Novo cliente</button>
+      <button class="btn small ghost" data-act="import">Importar lista</button>
+      <button class="btn small ghost" data-act="messages">Mensagens</button>
+    </div>
+    <div class="toolbar" style="font-size:14px;color:var(--muted)">
+      Filtro: <button class="chip ${OWNER.filter === "todos" ? "" : "off"}" data-filter="todos">Todos os clientes (${s.clientes})</button>
+      <button class="chip ${OWNER.filter === "sem_plano" ? "" : "off"}" data-filter="sem_plano">Sem plano (${s.sem_plano})</button>
+      <button class="chip ${OWNER.filter === "pix" ? "" : "off"}" data-filter="pix">Pix (${s.pix})</button>
+      <button class="chip ${OWNER.filter === "cartao" ? "" : "off"}" data-filter="cartao">Cartão (${s.cartao})</button>
+      <button class="chip ${OWNER.filter === "inativo" ? "" : "off"}" data-filter="inativo">Inativos (${s.inativo})</button>
+      <button class="chip ${OWNER.filter === "homens" ? "" : "off"}" data-filter="homens">Homens (${s.homens})</button>
+      <button class="chip ${OWNER.filter === "mulheres" ? "" : "off"}" data-filter="mulheres">Mulheres (${s.mulheres})</button>
+      ${s.semSexo ? `<button class="chip ${OWNER.filter === "semsexo" ? "" : "off"}" data-filter="semsexo">Sexo a confirmar (${s.semSexo})</button>` : ""}
+      <span style="margin-left:auto">Previsto/mês: <b>${esc(s.previstoLabel)}</b></span>
+    </div>
+    ${(d.resetRequests || []).length ? `<div class="alert" id="resets"><b>${d.resetRequests.length === 1 ? "1 pessoa esqueceu o código" : `${d.resetRequests.length} pessoas esqueceram o código`}</b>
+      <div style="display:grid;gap:8px;margin-top:10px">${d.resetRequests.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="flex:1;min-width:140px">${esc(r.name)} <small style="color:var(--muted)">${esc(r.phoneLabel)}</small></span>
+        <button class="btn small" data-reset-send="${r.id}">Mandar link novo</button><button class="btn small ghost" data-reset-skip="${r.id}">Ignorar</button></div>`).join("")}</div></div>` : ""}
+    ${OWNER.filter === "cobrar" && list.length ? `<div class="alert">Toque em <b>Lembrar</b> para abrir o WhatsApp com a mensagem pronta. Lembretes combinados: dia 5 e dia 8.</div>` : ""}
+    <div class="list">
+      ${list.length ? list.map((c) => `
+        <div class="item" data-id="${c.id}" role="button" tabindex="0">
+          <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? "" : " · sem acesso ao app"}</small></div>
+          ${OWNER.filter === "cobrar" ? `<a class="btn small ghost" target="_blank" rel="noopener" data-stop href="${wa(c.phone, reminderText(c))}">Lembrar</a>` : ""}
+          ${chip(c.status.state)}
+        </div>`).join("") : `<div class="empty">${d.clients.length ? "Ninguém neste filtro." : "Nenhum assinante ainda. Comece por “Importar lista” ou “+ Novo assinante”."}</div>`}
+    </div>
+    <p class="note">Seus códigos de recuperação: ${d.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>
+    <p class="note">Cartão: o app considera pago todo mês (a InfinitePay não avisa o app sobre o cartão). Se uma cobrança no cartão falhar, abra o cliente e marque “cartão recusado”.</p>
+  </div>`;
+
+  $app.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = () => { OWNER.filter = OWNER.filter === b.dataset.filter ? "todos" : b.dataset.filter; drawOwner(); }));
+  const q = document.getElementById("q");
+  q.oninput = () => { OWNER.q = q.value; const pos = q.selectionStart; drawOwner(); const nq = document.getElementById("q"); nq.focus(); nq.setSelectionRange(pos, pos); };
+  $app.querySelector("[data-act=new]").onclick = () => clientSheet(null);
+  $app.querySelector("[data-act=import]").onclick = importSheet;
+  $app.querySelector("[data-act=messages]").onclick = messagesSheet;
+  $app.querySelectorAll("[data-reset-send]").forEach((b) => (b.onclick = async () => {
+    const w = window.open("", "_blank");
+    try { const r = await api("POST", `/admin/clients/${b.dataset.resetSend}/access`); if (w) w.location = r.whatsapp; else location.href = r.whatsapp; await refreshOwner(); }
+    catch (err) { if (w) w.close(); toast(err.message); }
+  }));
+  $app.querySelectorAll("[data-reset-skip]").forEach((b) => (b.onclick = async () => { await api("DELETE", `/admin/reset-requests/${b.dataset.resetSkip}`).catch(() => {}); refreshOwner(); }));
+  const nrc = document.getElementById("newrc");
+  if (nrc) nrc.onclick = async (e) => {
+    e.preventDefault();
+    if (nrc.dataset.confirm !== "1") { nrc.dataset.confirm = "1"; nrc.textContent = "confirmar? os antigos deixam de valer"; return; }
+    try { const r = await api("POST", "/admin/recovery-codes"); showRecoveryCodes(r.recoveryCodes, () => renderOwner()); } catch (err) { toast(err.message); }
+  };
+  $app.querySelectorAll("[data-stop]").forEach((a) => a.addEventListener("click", (e) => e.stopPropagation()));
+  $app.querySelectorAll(".item[data-id]").forEach((el) => {
+    const open = () => clientSheet(d.clients.find((c) => c.id === el.dataset.id));
+    el.onclick = open; el.onkeydown = (e) => { if (e.key === "Enter") open(); };
+  });
+}
+
+function openSheet(title, html) {
+  $sheet.innerHTML = `<div class="sheet-bg"><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="sheet-head"><h2>${esc(title)}</h2><button aria-label="Fechar" data-close>×</button></div>${html}</div></div>`;
+  $sheet.querySelector("[data-close]").onclick = closeSheet;
+  $sheet.querySelector(".sheet-bg").onclick = (e) => { if (e.target.classList.contains("sheet-bg")) closeSheet(); };
+  return $sheet.querySelector(".sheet");
+}
+function closeSheet() { $sheet.innerHTML = ""; }
+
+async function refreshOwner() { await loadOwner(); drawOwner(); }
+
+function clientSheet(c) {
+  const d = OWNER.data;
+  const cycles = [-2, -1, 0, 1, 2].map((n) => addMonths(d.cycle, n));
+  const startDefault = c?.startCycle || d.nextCycle;
+  const sh = openSheet(c ? c.name : "Novo cliente", `
+    ${c ? `<div class="alert ${["atrasado", "pausado"].includes(c.status.state) ? "red" : ""}" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <span>Situação de ${esc(cycleLabel(c.status.cycle))}</span>${chip(c.status.state)}</div>
+      <div class="stack" style="margin-bottom:16px">
+        <button class="btn block" data-act="access">${c.hasPin ? "Mandar link para trocar o código" : "Enviar acesso ao app pelo WhatsApp"}</button>
+        ${["a_vencer", "vence_hoje", "atrasado", "pausado"].includes(c.status.state) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(c.phone, reminderText(c))}">Mandar lembrete de pagamento</a>` : ""}
+      </div>` : ""}
+    <form class="form" id="cf">
+      ${c ? "" : `<p class="note" style="margin:0">Só nome e celular. A data de nascimento o próprio cliente preenche no primeiro acesso.</p>`}
+      <label>Nome completo<input name="name" value="${esc(c?.name || "")}" required></label>
+      <label>Sexo<select name="sex"><option value="">A confirmar</option><option value="M" ${c?.sex === "M" ? "selected" : ""}>Masculino</option><option value="F" ${c?.sex === "F" ? "selected" : ""}>Feminino</option></select></label>
+      <label>Celular (WhatsApp)<input name="phone" type="tel" inputmode="tel" value="${esc(c ? c.phoneLabel : "")}" placeholder="(21) 99999-9999" required></label>
+      ${c ? `<div class="row" style="border-top:0;padding:0"><span>Nascimento</span><span>${esc(c.birthLabel || "o cliente ainda não preencheu")}</span></div>` : ""}
+      <details ${c ? "open" : ""} style="display:grid;gap:12px"><summary style="cursor:pointer;font-size:14px;font-weight:600;margin-bottom:10px">${c ? "Plano e pagamento" : "Plano e pagamento (padrão: sem plano)"}</summary>
+      <div class="form">
+      <div class="two">
+        <label>Plano<select name="plan"><option value="nenhum" ${!c || c.plan === "nenhum" ? "selected" : ""}>Sem plano</option>${CONFIG.plans.map((p) => `<option value="${p.id}" ${c?.plan === p.id ? "selected" : ""}>${esc(p.name.replace("Plano ", ""))} · ${brl(p.price)}</option>`).join("")}</select></label>
+        <label>Paga com<select name="method"><option value="pix" ${c?.method === "pix" ? "selected" : ""}>Pix</option><option value="cartao" ${c?.method === "cartao" ? "selected" : ""}>Cartão (recorrente)</option></select></label>
+      </div>
+      <div class="two">
+        <label>Valor diferente <span class="hint">vazio = preço do plano</span><input name="price" inputmode="decimal" placeholder="ex.: 90,00" value="${c?.customPrice ? (c.customPrice / 100).toFixed(2).replace(".", ",") : ""}"></label>
+        <label>1º mês cobrado pelo app<select name="startCycle">${[...new Set([startDefault, ...cycles])].sort().map((cy) => `<option value="${cy}" ${cy === startDefault ? "selected" : ""}>${cycleLabel(cy)} (vence 08)</option>`).join("")}</select></label>
+      </div>
+      <label>Observações<input name="notes" value="${esc(c?.notes || "")}" maxlength="300"></label>
+      </div></details>
+      ${c ? `<label class="check"><input type="checkbox" name="active" ${c.active ? "checked" : ""}> Assinante ativo</label>` : ""}
+      <button class="btn block" type="submit">${c ? "Salvar alterações" : "Cadastrar"}</button>
+    </form>
+    ${c ? `
+    ${c.method === "cartao" ? `<div class="card" style="margin-top:16px"><label class="check" style="display:flex;gap:8px;align-items:center">
+      <input type="checkbox" id="cardFailed" ${c.cardFailed.includes(d.cycle) ? "checked" : ""}> Cartão recusado em ${esc(d.cycleLabel)}</label>
+      <p class="note">Marque só se a InfinitePay avisou que a cobrança no cartão falhou. Aí o cliente passa a ver o botão de pagar no Pix.</p></div>` : ""}
+    <div class="section-title"><h3>Registrar pagamento recebido</h3></div>
+    <form class="form card" id="pf">
+      <p class="note" style="margin:0">Para Pix ou dinheiro recebidos fora do app. Pagamentos feitos pelo app entram sozinhos.</p>
+      <div class="two">
+        <label>Mês<select name="cycle">${cycles.map((cy) => `<option value="${cy}" ${cy === (c.status.payCycle || d.cycle) ? "selected" : ""}>${cycleLabel(cy)}</option>`).join("")}</select></label>
+        <label>Forma<select name="method"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="cartao">Cartão</option><option value="outro">Outro</option></select></label>
+      </div>
+      <label>Valor<input name="amount" inputmode="decimal" value="${(c.price / 100).toFixed(2).replace(".", ",")}"></label>
+      <button class="btn ghost block" type="submit">Registrar pagamento</button>
+    </form>
+    <div class="section-title"><h3>Histórico</h3></div>
+    <div class="card" style="padding:6px 18px" id="hist"><div class="empty">Carregando…</div></div>` : ""}
+  `);
+
+  const cf = sh.querySelector("#cf");
+  cf.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
+  cf.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: cf.name.value, phone: cf.phone.value, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value };
+    if (c) body.active = cf.active.checked;
+    try {
+      if (c) await api("PUT", `/admin/clients/${c.id}`, body);
+      else {
+        const r = await api("POST", "/admin/clients", body);
+        await refreshOwner();
+        toast("Assinante cadastrado.");
+        return clientSheet(OWNER.data.clients.find((x) => x.id === r.client.id));
+      }
+      toast("Salvo."); await refreshOwner(); closeSheet();
+    } catch (err) { toast(err.message); }
+  };
+  if (!c) return;
+
+  sh.querySelector("[data-act=access]").onclick = async () => {
+    try { const r = await api("POST", `/admin/clients/${c.id}/access`); window.open(r.whatsapp, "_blank", "noopener"); }
+    catch (err) { toast(err.message); }
+  };
+  const cfb = sh.querySelector("#cardFailed");
+  if (cfb) cfb.onchange = async () => {
+    try { await api("POST", `/admin/clients/${c.id}/card-failed`, { cycle: d.cycle, failed: cfb.checked }); toast("Atualizado."); await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); }
+    catch (err) { toast(err.message); }
+  };
+  const pf = sh.querySelector("#pf");
+  pf.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("POST", `/admin/clients/${c.id}/payments`, { cycle: pf.cycle.value, method: pf.method.value, amount: pf.amount.value });
+      toast("Pagamento registrado."); await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id));
+    } catch (err) { toast(err.message); }
+  };
+  api("GET", `/admin/clients/${c.id}/payments`).then(({ payments }) => {
+    const h = sh.querySelector("#hist");
+    if (!h) return;
+    h.innerHTML = payments.length ? `<ul class="history">${payments.map((p) => `<li><div><b>${esc(p.cycleLabel)}</b>
+      <small>${fmtDate(p.paidAt)} · ${esc(METHOD[p.method] || p.method || "")} · ${p.source === "manual" ? "registrado à mão" : "pelo app (InfinitePay)"}</small></div>
+      <div style="text-align:right">${brl(p.amount)}${p.source === "manual" ? `<small><a href="#" data-del="${esc(p.key)}">apagar</a></small>` : p.receiptUrl ? `<small><a href="${esc(p.receiptUrl)}" target="_blank" rel="noopener">comprovante</a></small>` : ""}</div></li>`).join("")}</ul>`
+      : `<div class="empty">Nenhum pagamento registrado.</div>`;
+    h.querySelectorAll("[data-del]").forEach((a) => (a.onclick = async (e) => {
+      e.preventDefault();
+      const [, cycle, , pid] = a.dataset.del.split("/");
+      if (a.dataset.confirm !== "1") { a.dataset.confirm = "1"; a.textContent = "confirmar?"; return; }
+      try { await api("DELETE", `/admin/clients/${c.id}/payments/${cycle}/${pid}`); toast("Pagamento apagado."); await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); }
+      catch (err) { toast(err.message); }
+    }));
+  }).catch(() => {});
+}
+
+function importSheet() {
+  const sh = openSheet("Importar assinantes", `
+    <form class="form" id="imf">
+      <p class="note" style="margin:0">Uma pessoa por linha, separando com ponto e vírgula (ou cole direto de uma planilha):<br>
+      <b>Nome; Celular</b> e, se quiser, <b>Sexo (M ou F); Plano; Forma; Valor</b><br>Ex.: <code>João Silva; 21 99999-1111; M</code><br>
+      Sem plano informado, entra como cliente sem plano. Depois você marca quem é assinante. Quem entra agora começa a ser cobrado pelo app a partir de ${esc(cycleLabel(OWNER.data.nextCycle))} (vence 08).</p>
+      <textarea name="text" placeholder="Nome; Celular; Plano; Forma"></textarea>
+      <div class="two"><button class="btn ghost" type="button" data-act="check">Conferir</button><button class="btn" type="submit">Importar</button></div>
+      <div id="imr"></div>
+    </form>`);
+  const f = sh.querySelector("#imf"), out = sh.querySelector("#imr");
+  const show = (r, dry) => {
+    const ok = r.results.filter((x) => x.ok).length, bad = r.results.filter((x) => !x.ok);
+    out.innerHTML = `<div class="alert ${bad.length ? "red" : "green"}">${dry ? `${ok} prontos para importar` : `${r.created} importados`}${bad.length ? `, ${bad.length} com problema` : ""}.</div>
+      ${bad.length ? `<ul class="results">${bad.map((x) => `<li class="bad">Linha ${x.line} (${esc(x.name || "?")}): ${esc(x.error)}</li>`).join("")}</ul>` : ""}`;
+  };
+  sh.querySelector("[data-act=check]").onclick = async () => {
+    try { show(await api("POST", "/admin/import", { text: f.text.value, dryRun: true }), true); } catch (e) { toast(e.message); }
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api("POST", "/admin/import", { text: f.text.value }); show(r, false); await refreshOwner(); }
+    catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- mensagens editáveis ----------
+function messagesSheet() {
+  const cur = OWNER.data.messages || messageDefaults();
+  const def = messageDefaults();
+  const ex = exampleVars();
+  const codeDesc = Object.fromEntries(CODES.map((c) => [c.code, c.desc]));
+  const soonTag = ` <em class="soon">· quando a agenda entrar no app</em>`;
+  const sh = openSheet("Mensagens", `
+    <form class="form" id="msgf">
+      <p class="note" style="margin:0">Mude o texto como quiser. Os <b>códigos</b> entre chaves o app troca sozinho para cada cliente: escreva <code>{cliente}</code> e o João recebe “João”. Toque num código para colocar onde está o cursor.</p>
+      <h3 class="msg-group">Prazos</h3>
+      ${SETTINGS.map((st) => `<label><span>${esc(st.label)}${st.soon ? soonTag : ""}</span>
+        <span class="msg-num"><input type="number" inputmode="numeric" name="set_${st.id}" min="${st.min}" max="${st.max}" value="${cur.settings[st.id]}"> ${esc(st.unit)}</span></label>`).join("")}
+      ${TEMPLATES.map((g) => `<h3 class="msg-group">${esc(g.group)}</h3>
+        ${g.items.map((t) => `<div class="msg-item" data-mid="${t.id}">
+          <label><span>${esc(t.title)}${t.soon ? soonTag : ""}</span><small class="note" style="margin:0;font-weight:400">${esc(t.when)}</small>
+            <textarea name="txt_${t.id}" maxlength="${MAX_TEXT}" rows="4">${esc(cur.texts[t.id])}</textarea></label>
+          <div class="msg-codes">${t.codes.map((c) => `<button type="button" class="chip neutral" data-code="${c}" title="${esc(codeDesc[c])}">${c}</button>`).join("")}</div>
+          <div class="msg-preview"><small>Como o cliente vê:</small><div data-prev></div></div>
+          <button type="button" class="linkbtn" data-reset>Voltar ao texto padrão</button>
+        </div>`).join("")}`).join("")}
+      <button class="btn block" type="submit">Salvar mensagens</button>
+    </form>`);
+  const f = sh.querySelector("#msgf");
+  const prev = (item) => {
+    const ta = item.querySelector("textarea");
+    item.querySelector("[data-prev]").textContent = fill(ta.value, ex);
+  };
+  sh.querySelectorAll(".msg-item").forEach((item) => {
+    const ta = item.querySelector("textarea");
+    ta.oninput = () => prev(item);
+    prev(item);
+    item.querySelectorAll("[data-code]").forEach((b) => (b.onclick = () => {
+      const a = ta.selectionStart ?? ta.value.length, z = ta.selectionEnd ?? a;
+      ta.value = ta.value.slice(0, a) + b.dataset.code + ta.value.slice(z);
+      ta.focus(); ta.setSelectionRange(a + b.dataset.code.length, a + b.dataset.code.length); prev(item);
+    }));
+    item.querySelector("[data-reset]").onclick = () => { ta.value = def.texts[item.dataset.mid]; prev(item); };
+  });
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const texts = {}, settings = {};
+    TEMPLATES.forEach((g) => g.items.forEach((t) => (texts[t.id] = f[`txt_${t.id}`].value)));
+    SETTINGS.forEach((st) => (settings[st.id] = f[`set_${st.id}`].value));
+    try {
+      OWNER.data.messages = await api("PUT", "/admin/messages", { texts, settings });
+      toast("Mensagens salvas."); closeSheet();
+    } catch (err) { toast(err.message); }
+  };
+}
+
+// ---------- início ----------
+(async function start() {
+  try { CONFIG = { ...CONFIG, ...(await api("GET", "/config")) }; } catch {}
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  render();
+})();

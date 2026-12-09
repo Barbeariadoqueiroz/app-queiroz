@@ -1,0 +1,7 @@
+{
+  "name": "queiroz-app",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "@netlify/blobs": "^11.1.12", "@netlify/functions": "^6.1.2" }
+}

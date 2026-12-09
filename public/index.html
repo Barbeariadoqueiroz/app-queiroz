@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Barbearia do Queiroz</title>
+  <meta name="description" content="App da Barbearia do Queiroz: seu plano, vencimento e pagamento no Pix.">
+  <meta name="theme-color" content="#0b0b0b">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/img/icon-192.png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css?v=4">
+  <script>
+    // Tema escolhido pelo cliente (claro/escuro); sem escolha, segue o celular. Roda antes de desenhar, para não piscar.
+    (function () {
+      var t = null; try { t = localStorage.getItem("tema"); } catch (e) {}
+      if (t !== "claro" && t !== "escuro") t = matchMedia("(prefers-color-scheme: dark)").matches ? "escuro" : "claro";
+      document.documentElement.dataset.theme = t === "escuro" ? "dark" : "light";
+    })();
+  </script>
+</head>
+<body>
+  <main id="app" aria-live="polite"><div class="loading">Carregando…</div></main>
+  <div id="sheet-root"></div>
+  <div id="toast" role="status"></div>
+  <script src="/app.js?v=6" type="module"></script>
+</body>
+</html>
