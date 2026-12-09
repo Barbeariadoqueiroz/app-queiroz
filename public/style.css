@@ -325,3 +325,8 @@ fieldset.svc small { color: var(--muted); margin-left: auto; }
 .rw-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 0; border-top: 1px solid var(--line); }
 .rw-row:first-child { border-top: 0; } .rw-row input:not([type=checkbox]) { border: 1px solid var(--field-line); border-radius: 8px; padding: 8px; background: var(--surface); flex: 1; min-width: 140px; }
 .rw-row small { color: var(--muted); }
+.qty { display: inline-flex; align-items: center; gap: 8px; } .qty button { width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); font-size: 18px; font-weight: 700; cursor: pointer; } .qty button:disabled { opacity: .3; } .qty b { min-width: 18px; text-align: center; }
+.bar { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; margin: 6px 0; } .bar > i, .bar > span, .bar > div { display: block; height: 100%; background: var(--ink); border-radius: 999px; }
+.chip.mini { padding: 2px 7px; font-size: 10px; }
+.prod-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 10px 12px; } .prod-row.on { border: 1.5px solid var(--ink); } .prod-row > span:first-child { display: grid; } .prod-row small { color: var(--muted); font-size: 13px; }
+.qty b::before, .prod-row b::before { content: none !important; }

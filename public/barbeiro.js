@@ -1,0 +1,109 @@
+// App do barbeiro: vender bebida/produto e comissão (com metas e recebimentos).
+let U;
+export function initBarbeiro(ui) { U = ui; return { sellPage, sellSheet, commissionPage }; }
+
+const d2 = (date) => date.slice(8) + "/" + date.slice(5, 7);
+const PAY = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão" };
+
+/** Tela de venda. buyerPre: comprador já escolhido (cliente na cadeira). */
+async function sellPage(el, me, buyerPre = null, onDone = null) {
+  const { products } = await U.api("GET", "/staff/products");
+  const st = { cart: {}, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null };
+  // cliente na cadeira agora (se houver)
+  if (!buyerPre) {
+    try {
+      const day = await U.api("GET", "/agenda/day");
+      const chair = day.appts.find((a) => a.barberId === me.user.id && a.status === "em_atendimento" && a.clientId);
+      if (chair) { st.chair = { id: chair.clientId, name: chair.clientName, apptId: chair.id }; st.buyer = st.chair; st.mode = "cadeira"; }
+    } catch {}
+  }
+  const loadFiado = async () => { st.fiado = st.buyer?.id ? await U.api("GET", `/staff/fiado/${st.buyer.id}`).catch(() => null) : null; };
+  await loadFiado();
+  const total = () => Object.entries(st.cart).reduce((a, [id, q]) => a + q * (products.find((p) => p.id === id)?.price || 0), 0);
+  const draw = () => {
+    const tot = total();
+    const canFiado = st.fiado && st.fiado.enabled && st.fiado.balance + tot <= st.fiado.limit;
+    if (st.pay === "fiado" && !canFiado) st.pay = "agora";
+    el.innerHTML = `<h2 style="margin:4px 0 12px">Registrar venda</h2>
+      ${products.length ? "" : `<div class="alert">Nenhum produto cadastrado. O dono cadastra em Ajustes › Produtos e estoque.</div>`}
+      <div class="step"><div class="step-h">Para quem?</div><div class="chips-pick">
+        ${st.chair ? `<button type="button" class="chip ${st.mode === "cadeira" ? "" : "off"}" data-m="cadeira">${U.esc(st.chair.name.split(" ")[0])} (na cadeira)</button>` : ""}
+        ${buyerPre ? `<button type="button" class="chip" data-m="cliente">${U.esc(buyerPre.name)}</button>` : `<button type="button" class="chip ${st.mode === "cliente" ? "" : "off"}" data-m="cliente">Outro cliente</button>`}
+        <button type="button" class="chip ${st.mode === "balcao" ? "" : "off"}" data-m="balcao">Não é cliente</button></div>
+        ${st.mode === "cliente" && !buyerPre ? `<input id="bq" placeholder="Nome ou final do celular" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.q || "")}"><div id="bres" class="pick-list"></div>
+          ${st.buyer ? `<div class="picked" style="margin-top:6px"><div><b>${U.esc(st.buyer.name)}</b></div></div>` : ""}` : ""}</div>
+      <div class="step"><div class="step-h">O quê?</div><div class="svc-grid">${products.map((p) => {
+        const q = st.cart[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
+        return `<div class="prod-row ${q ? "on" : ""}"><span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.stock !== null ? ` · ${p.stock} no estoque` : ""}${p.alcohol ? " · +18" : ""}</small></span>
+          <span class="qty">${out ? `<small>sem estoque</small>` : `<button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button>`}</span></div>`;
+      }).join("")}</div></div>
+      ${tot ? `<div class="card"><div class="row total" style="border:0"><span>Total</span><span>${U.brl(tot)}</span></div>
+        <div class="pay-opts">
+          <label class="pay-opt ${st.pay === "agora" ? "on" : ""}"><input type="radio" name="pay" value="agora" ${st.pay === "agora" ? "checked" : ""}><span><b>Pago agora</b><small><select id="pm">${Object.entries(PAY).map(([k, v]) => `<option value="${k}" ${st.method === k ? "selected" : ""}>${v}</option>`).join("")}</select></small></span></label>
+          ${st.buyer?.id ? `<label class="pay-opt ${st.pay === "fiado" ? "on" : ""}" style="${canFiado ? "" : "opacity:.45"}"><input type="radio" name="pay" value="fiado" ${st.pay === "fiado" ? "checked" : ""} ${canFiado ? "" : "disabled"}><span><b>Pendurar na conta</b>
+            <small>${!st.fiado?.enabled ? (st.fiado?.blocked ? "Conta atrasada: não pode pendurar até pagar." : "Este cliente paga na hora. Quem libera o fiado é o dono.") : canFiado ? `Já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.` : `Passa do limite: já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.`}</small></span></label>` : ""}
+        </div><button class="btn block" id="go" style="margin-top:12px" ${st.mode ? "" : "disabled"}>${st.mode ? "Registrar venda" : "Escolha para quem"}</button></div>` : ""}`;
+    el.querySelectorAll("[data-m]").forEach((b) => (b.onclick = async () => {
+      st.mode = b.dataset.m;
+      st.buyer = st.mode === "cadeira" ? st.chair : st.mode === "cliente" ? (buyerPre || null) : null;
+      await loadFiado(); draw();
+    }));
+    el.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.inc] = (st.cart[b.dataset.inc] || 0) + 1; draw(); }));
+    el.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.dec] = Math.max(0, (st.cart[b.dataset.dec] || 0) - 1); draw(); }));
+    el.querySelectorAll("[name=pay]").forEach((r) => (r.onchange = () => { st.pay = r.value; draw(); }));
+    const pm = el.querySelector("#pm"); if (pm) pm.onchange = () => (st.method = pm.value);
+    const bq = el.querySelector("#bq");
+    if (bq) {
+      let t; bq.oninput = () => { st.q = bq.value; clearTimeout(t); t = setTimeout(async () => {
+        if (bq.value.trim().length < 2) return;
+        const { clients } = await U.api("GET", `/agenda/clients?q=${encodeURIComponent(bq.value.trim())}`);
+        const box = el.querySelector("#bres");
+        box.innerHTML = clients.slice(0, 8).map((c) => `<button type="button" class="pick" data-c="${c.id}"><b>${U.esc(c.name)}</b><small>${U.esc(c.phoneLabel)}</small></button>`).join("") || `<span class="note">Ninguém encontrado.</span>`;
+        box.querySelectorAll("[data-c]").forEach((x) => (x.onclick = async () => { const c = clients.find((y) => y.id === x.dataset.c); st.buyer = { id: c.id, name: c.name }; await loadFiado(); draw(); }));
+      }, 250); };
+    }
+    const go = el.querySelector("#go");
+    if (go) go.onclick = async () => {
+      if (st.mode === "cliente" && !st.buyer) return U.toast("Escolha o cliente.");
+      go.disabled = true;
+      try {
+        await U.api("POST", "/staff/sales", { items: Object.entries(st.cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })), buyerId: st.buyer?.id || null, pay: st.pay, method: st.method, apptId: st.buyer?.apptId || null });
+        U.toast(st.pay === "fiado" ? "Venda pendurada na conta." : "Venda registrada.");
+        if (onDone) return onDone();
+        sellPage(el, me);
+      } catch (e) { U.toast(e.message); go.disabled = false; }
+    };
+  };
+  draw();
+}
+
+function sellSheet(buyer) {
+  const sh = U.openSheet("Registrar venda", `<div id="ss"></div>`);
+  sellPage(sh.querySelector("#ss"), { user: U.me() }, buyer, () => U.closeSheet());
+}
+
+async function commissionPage(el, me, opts = {}) {
+  const q = opts.barber ? `?barber=${opts.barber}` : "";
+  const [cm, pay] = await Promise.all([U.api("GET", `/staff/commission${q}`), U.api("GET", `/staff/payouts${q}`)]);
+  const g = cm.goal;
+  const KIND = { avulso: "Avulso", plano: "Plano", produto: "Produto" };
+  el.innerHTML = `<h2 style="margin:4px 0 4px">${opts.title || "Minha comissão"}</h2>
+    <p class="note" style="margin-top:0">De ${d2(cm.from)} até ${d2(cm.to)} (mês do plano vai do dia 8 ao dia 7). Sua parte: ${cm.rate}%.</p>
+    <div class="tiles" style="grid-template-columns:repeat(2,1fr)">
+      <div class="tile" style="cursor:default"><b>${U.brl(cm.totals.total)}</b><span>Total até agora</span></div>
+      <div class="tile" style="cursor:default"><b>${U.brl(cm.totals.avulso)}</b><span>Avulso</span></div>
+      <div class="tile" style="cursor:default"><b>${U.brl(cm.totals.plano)}</b><span>Cortes do plano</span></div>
+      <div class="tile" style="cursor:default"><b>${U.brl(cm.totals.produto)}</b><span>Produtos</span></div>
+    </div>
+    ${g.enabled ? `<div class="card"><div class="label">Meta do mês</div>
+      <div style="font-size:18px;margin:6px 0"><b>${g.done}</b> atendimentos finalizados</div>
+      ${g.next ? `<div class="bar"><span style="width:${Math.min(100, Math.round((g.done / g.next.n) * 100))}%"></span></div><p style="margin:6px 0 0">Faltam <b>${g.missing}</b> para ${U.brl(g.next.bonus)} de bônus.</p>` : `<p style="margin:6px 0 0"><b>Meta máxima batida!</b></p>`}
+      ${g.reached ? `<p class="note">Faixa garantida: ${U.brl(g.reached.bonus)}${g.qualityOk ? "" : " (só sai com a qualidade dentro do mínimo)"}.</p>` : ""}
+      <p class="note">${g.qualityOk ? "✓ Qualidade dentro do mínimo." : "Qualidade abaixo do mínimo este mês: o bônus fica suspenso."} Clientes novos que você cadastrou e assinaram: ${g.newSubs} (+${U.brl(g.newSubBonus)} cada).</p>
+      <p class="note">Só atendimento finalizado conta; falta não conta.</p></div>` : ""}
+    <details class="card"><summary style="cursor:pointer;font-weight:600">Extrato (${cm.lines.length})</summary>
+      <ul class="history">${cm.lines.slice().reverse().map((l) => `<li><div><b>${U.esc(l.client || "")}</b><small>${d2(l.date)}${l.start ? ` ${l.start}` : ""} · ${KIND[l.kind]} · ${U.esc(l.what)}</small></div><b>${U.brl(l.amount)}</b></li>`).join("") || "<li>Nada ainda.</li>"}</ul></details>
+    <div class="section-title"><h3>${opts.barber ? "Recebimentos" : "Meus recebimentos"}</h3></div>
+    <div class="card">${pay.payouts.length ? `<ul class="history">${pay.payouts.map((p) => `<li><div><b>${U.brl(p.total)}</b><small>Pago em ${d2(p.paidAt)} · ${PAY[p.method] || p.method} · período ${d2(p.from)} a ${d2(p.to)}${p.bonus ? ` · bônus ${U.brl(p.bonus)}` : ""}${p.valeSum ? ` · vales −${U.brl(p.valeSum)}` : ""}</small></div></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum pagamento registrado ainda.</p>`}
+      ${pay.vales.filter((v) => !v.discounted).length ? `<div class="alert" style="margin:10px 0 0">Vales a descontar no próximo acerto: ${pay.vales.filter((v) => !v.discounted).map((v) => `${U.brl(v.amount)} (${d2(v.date)})`).join(", ")}</div>` : ""}</div>`;
+}

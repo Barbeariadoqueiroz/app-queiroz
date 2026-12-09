@@ -63,7 +63,7 @@ function dayTimeline(barber, data, { compact = false } = {}) {
     const a = it.a;
     if (a.busy) return `<div class="tl-row busy"><span class="tm">${a.start}</span><span class="what">Ocupado até ${a.end}</span></div>`;
     return `<button class="tl-row appt st-${a.status}" data-appt="${a.id}"><span class="tm">${a.start}</span>
-      <span class="what"><b>${U.esc(a.clientName)}</b><small>${U.esc(a.serviceNames)}${compact ? "" : ` · ${PAY[a.payment]}${a.payment !== "plano" ? ` ${U.brl(a.price)}` : ""}`}${a.outsideHours ? " · fora do expediente" : ""}</small></span>${stChip(a.status)}</button>`;
+      <span class="what"><b>${U.esc(a.clientName)}${a.planFlag ? ` <span class="chip bad mini">${a.planFlag === "atrasado" ? "PIX ATRASADO" : "PLANO PAUSADO"}</span>` : ""}${a.transfer?.status === "pendente" ? ` <span class="chip warn mini">indo p/ ${U.esc(a.transfer.toName)}</span>` : ""}</b><small>${U.esc(a.serviceNames)}${compact ? "" : ` · ${PAY[a.payment]}${a.payment !== "plano" ? ` ${U.brl(a.price)}` : ""}`}${a.outsideHours ? " · fora do expediente" : ""}</small></span>${stChip(a.status)}</button>`;
   }).join("")}</div>`;
 }
 
@@ -115,7 +115,11 @@ function apptSheet(a, redraw, { ownerMode }) {
       ${a.status === "cancelado" ? `<div class="row"><span>Cancelado por</span><span>${U.esc(a.canceledBy?.name || "")}${a.cancelReason ? ` · ${U.esc(a.cancelReason)}` : ""}</span></div>` : ""}
     </div>
     ${a.status === "em_atendimento" && a.startedAt ? `<div class="timer" id="timer"></div>` : ""}
+    ${a.planFlag ? `<div class="alert red">${a.planFlag === "atrasado" ? "PIX ATRASADO: a mensalidade venceu dia 8. Pode atender e lembrar o cliente." : "Plano pausado por falta de pagamento: o corte sai como avulso."}</div>` : ""}
     <div class="stack">${acts.join("")}
+      ${["marcado", "em_atendimento"].includes(a.status) ? `<button class="btn ghost block" data-x="svc">Trocar serviço / acrescentar</button>` : ""}
+      ${a.status === "marcado" ? `<button class="btn ghost block" data-x="transfer">${ownerMode ? "Passar para outro barbeiro" : "Pedir para um colega atender"}</button>` : ""}
+      ${["em_atendimento", "atendido"].includes(a.status) && a.clientId && U.sellSheet ? `<button class="btn ghost block" data-x="sell">Registrar venda para este cliente</button>` : ""}
       ${a.clientPhone ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(a.clientPhone, `Olá, ${a.clientName.split(" ")[0]}! `)}">Chamar no WhatsApp</a>` : ""}
     </div>`);
   const tm = sh.querySelector("#timer");
@@ -123,6 +127,10 @@ function apptSheet(a, redraw, { ownerMode }) {
     const tick = () => { if (!document.body.contains(tm)) return clearInterval(iv); const s = Math.floor((Date.now() - Date.parse(a.startedAt)) / 1000); tm.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
     const iv = setInterval(tick, 1000); tick();
   }
+  const xs = (k) => sh.querySelector(`[data-x=${k}]`);
+  if (xs("svc")) xs("svc").onclick = () => changeServiceSheet(a, redraw);
+  if (xs("transfer")) xs("transfer").onclick = () => transferSheet(a, redraw, ownerMode);
+  if (xs("sell")) xs("sell").onclick = () => U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id });
   sh.querySelectorAll("[data-a]").forEach((b) => (b.onclick = async () => {
     const act = b.dataset.a;
     if ((act === "cancel" || act === "noshow") && b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = act === "cancel" ? "Toque de novo para cancelar" : "Toque de novo para marcar a falta"; return; }
@@ -133,6 +141,29 @@ function apptSheet(a, redraw, { ownerMode }) {
       await redraw();
       if (act === "start") apptSheet(r.appt, redraw, { ownerMode }); else U.closeSheet();
     } catch (e) { U.toast(e.message); b.disabled = false; }
+  }));
+}
+
+async function changeServiceSheet(a, redraw) {
+  const info = await loadInfo();
+  const sh = U.openSheet("Trocar serviço", `<form class="form" id="cs"><p class="note" style="margin:0">Marque o que vai ser feito. O preço é o da tabela; o plano cobre o que o plano cobre.</p>
+    <fieldset class="svc">${info.services.map((s) => `<label class="check"><input type="checkbox" name="svc" value="${s.id}" ${a.services.includes(s.id) ? "checked" : ""}> ${U.esc(s.name)} <small>${s.dur} min · ${U.brl(s.price)}</small></label>`).join("")}</fieldset>
+    <button class="btn block" type="submit">Salvar</button></form>`);
+  sh.querySelector("#cs").onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await U.api("POST", `/staff/change-services/${a.date}/${a.id}`, { services: [...sh.querySelectorAll("[name=svc]:checked")].map((i) => i.value) }); U.toast(`Atualizado: ${r.appt.serviceNames}${r.appt.price ? ` · ${U.brl(r.appt.price)}` : ""}`); U.closeSheet(); redraw(); }
+    catch (err) { U.toast(err.message); }
+  };
+}
+
+async function transferSheet(a, redraw, ownerMode) {
+  const info = await loadInfo();
+  const others = info.barbers.filter((b) => b.id !== a.barberId);
+  const sh = U.openSheet(ownerMode ? "Passar para outro barbeiro" : "Pedir para um colega", `<p class="note" style="margin-top:0">${ownerMode ? "A troca é feita na hora." : "O colega recebe o pedido e aceita ou recusa. Se recusar, o cliente continua com você."} O cliente continua no mesmo horário.</p>
+    <div class="stack">${others.map((b) => `<button class="btn ghost block" data-to="${b.id}">${U.esc(b.name)}</button>`).join("") || `<p class="note">Não tem outro barbeiro na equipe.</p>`}</div>`);
+  sh.querySelectorAll("[data-to]").forEach((b) => (b.onclick = async () => {
+    try { const r = await U.api("POST", `/staff/transfer/${a.date}/${a.id}`, { to: b.dataset.to }); U.toast(r.direct ? "Transferido." : "Pedido enviado ao colega."); U.closeSheet(); redraw(); }
+    catch (err) { U.toast(err.message); }
   }));
 }
 
@@ -329,9 +360,13 @@ async function renderBarber(me) {
     <div class="wrap with-tabs">${inner}</div>
     <nav class="tabs" aria-label="Menu do barbeiro">
       <a href="/barbeiro" data-go class="${tab === "agenda" ? "on" : ""}"><span>📅</span>Agenda</a>
-      <a href="/barbeiro/horario" data-go class="${tab === "horario" ? "on" : ""}"><span>🕘</span>Meu horário</a>
+      <a href="/barbeiro/vender" data-go class="${tab === "vender" ? "on" : ""}"><span>🥤</span>Vender</a>
+      <a href="/barbeiro/comissao" data-go class="${tab === "comissao" ? "on" : ""}"><span>💰</span>Comissão</a>
+      <a href="/barbeiro/horario" data-go class="${tab === "horario" ? "on" : ""}"><span>🕘</span>Horário</a>
     </nav>`;
 
+  if (tab === "vender") { U.$app.innerHTML = shell(`<div id="sellbox"></div>`); return U.sellPage(document.getElementById("sellbox"), me); }
+  if (tab === "comissao") { U.$app.innerHTML = shell(`<div id="cmbox"></div>`); return U.commissionPage(document.getElementById("cmbox"), me); }
   if (tab === "horario") {
     const r = await U.api("GET", "/agenda/my-hours");
     U.$app.innerHTML = shell(`<h2 style="margin:6px 0 4px">Meu horário de trabalho</h2>
@@ -354,7 +389,10 @@ async function renderBarber(me) {
     const myAppts = d.appts.filter((a) => a.barberId === me.user.id && a.status !== "cancelado");
     const onChair = myAppts.find((a) => a.status === "em_atendimento");
     const next = d.isToday ? myAppts.find((a) => a.status === "marcado" && toMin(a.end) > d.nowMin) : null;
-    U.$app.innerHTML = shell(`${dateNav(d)}
+    const tr = await U.api("GET", "/staff/transfers").catch(() => ({ transfers: [] }));
+    U.$app.innerHTML = shell(`${tr.transfers.map((t) => `<div class="alert"><b>${U.esc(t.fromName)} pediu para você atender ${U.esc(t.clientName)}</b><br><small>${dShort(t.date)} às ${t.start} · ${U.esc(t.serviceNames)}</small>
+        <div class="toolbar" style="margin:8px 0 0"><button class="btn small" data-tr="${t.date}|${t.id}|1">Aceitar</button><button class="btn small ghost" data-tr="${t.date}|${t.id}|0">Recusar</button></div></div>`).join("")}
+      ${dateNav(d)}
       ${onChair ? `<button class="alert green chair" data-appt="${onChair.id}"><b>Na cadeira: ${U.esc(onChair.clientName)}</b><span>${U.esc(onChair.serviceNames)} · toque para finalizar</span></button>`
         : next ? `<div class="alert"><b>Próximo: ${next.start} · ${U.esc(next.clientName)}</b><br><small>${U.esc(next.serviceNames)}</small></div>` : ""}
       <div class="counts"><span><b>${myAppts.length}</b> marcados</span><span><b>${myAppts.filter((a) => a.status === "atendido").length}</b> atendidos</span><span><b>${myAppts.filter((a) => a.status === "falta").length}</b> faltas</span></div>
@@ -366,6 +404,7 @@ async function renderBarber(me) {
       ${dayTimeline(mine, d)}`);
     bindDayNav(U.$app, redraw);
     bindTimeline(U.$app, redraw, { ownerMode: false });
+    U.$app.querySelectorAll("[data-tr]").forEach((b) => (b.onclick = async () => { const [dd, id, ok] = b.dataset.tr.split("|"); try { await U.api("POST", `/staff/transfer-answer/${dd}/${id}`, { accept: ok === "1" }); U.toast(ok === "1" ? "Aceito: o cliente agora é seu." : "Recusado."); redraw(); } catch (e) { U.toast(e.message); } }));
     U.$app.querySelector("#enc").onclick = () => bookSheet({ date: S.date }, redraw, { ownerMode: false });
     U.$app.querySelector("#blk").onclick = () => blockSheet(redraw, { ownerMode: false });
     U.$app.querySelector("#done").onclick = () => bookSheet({ date: S.date < d.today ? S.date : d.today }, redraw, { ownerMode: false, done: true });

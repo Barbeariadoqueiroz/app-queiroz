@@ -1,8 +1,9 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=5";
-import { initAgenda } from "/agenda.js?v=1";
+import { initAgenda } from "/agenda.js?v=2";
 import { initCliente } from "/cliente.js?v=1";
 import { initDonoExtras } from "/dono-extras.js?v=1";
+import { initBarbeiro } from "/barbeiro.js?v=1";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -90,7 +91,9 @@ document.addEventListener("click", async (e) => {
 
 const homeFor = (role) => (role === "dono" ? "/painel" : role === "barbeiro" ? "/barbeiro" : "/app");
 let ME = null;
+const BB = initBarbeiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), me: () => ME?.user || {} });
 const AG = initAgenda({
+  sellPage: (...a) => BB.sellPage(...a), sellSheet: (b) => BB.sellSheet(b), commissionPage: (...a) => BB.commissionPage(...a),
   api, esc, brl, toast, wa, maskPhone, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s),
   $app, me: () => ME?.user || {}, plans: () => CONFIG.plans,
 });
