@@ -44,10 +44,14 @@ async function ownerCampaigns(el) {
         <label>Para quem<select id="ca">${Object.entries(r.audiences).map(([k, v]) => `<option value="${k}" ${f.audience === k ? "selected" : ""}>${v} (${r.counts[k]})</option>`).join("")}
           <option value="um" ${f.audience.startsWith("cliente:") || f.audience === "um" ? "selected" : ""}>Um cliente específico</option></select></label>
         ${f.audience.startsWith("cliente:") || f.audience === "um" ? (() => { const cur = r.clients.find((c) => `cliente:${c.id}` === f.audience);
-          const q = f.cq.trim().toLowerCase(); const found = q ? r.clients.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 30) : r.clients.slice(0, 30);
-          return `<label>Buscar cliente<input id="cq" value="${U.esc(f.cq)}" placeholder="Digite o nome"></label>
-          <select id="cid" size="6" style="height:auto">${found.map((c) => `<option value="${c.id}" ${cur?.id === c.id ? "selected" : ""}>${U.esc(c.name)} ${c.push ? "🔔" : "(avisos desligados)"}</option>`).join("")}</select>
-          ${cur ? `<p class="hint" style="margin:0">Vai para <b>${U.esc(cur.name)}</b>${cur.push ? "" : ". Atenção: ele ainda não ligou os avisos, então não vai chegar"}.</p>` : `<p class="hint" style="margin:0">Toque no nome para escolher. 🔔 = avisos ligados.</p>`}`; })() : ""}
+          const fold = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+          const q = fold(f.cq.trim()); const dq = f.cq.replace(/\D/g, "");
+          const all = q ? r.clients.filter((c) => fold(c.name).includes(q) || (dq.length >= 3 && c.phone.includes(dq))) : r.clients;
+          const found = all.slice(0, 40);
+          return `<label>Buscar cliente<input id="cq" value="${U.esc(f.cq)}" placeholder="Nome ou final do celular" autocomplete="off"></label>
+          ${cur ? `<div class="alert" style="margin:0;border-color:var(--ink)">Vai para <b>${U.esc(cur.name)}</b>${cur.push ? " 🔔" : ". Atenção: ainda não ligou os avisos, então não vai chegar"}. <button type="button" class="btn small ghost" id="cclear" style="margin-left:6px">Trocar</button></div>` : `
+          <div style="max-height:300px;overflow:auto;border:1.5px solid var(--field-line);border-radius:10px">${found.map((c) => `<button type="button" class="row" data-pick="${c.id}" style="width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--field-line);padding:10px 12px;cursor:pointer;color:inherit;font:inherit"><span>${U.esc(c.name)}${c.phone ? ` <small>•••• ${U.esc(c.phone.slice(-4))}</small>` : ""}</span><small>${c.push ? "🔔" : "sem avisos"}</small></button>`).join("") || `<p class="note" style="padding:10px;margin:0">${r.clients.length ? "Nenhum cliente com esse nome." : "Nenhum cliente cadastrado."}</p>`}</div>
+          <p class="hint" style="margin:0">${all.length > found.length ? `Mostrando ${found.length} de ${all.length}. Digite para achar mais rápido. ` : ""}Toque no nome para escolher. 🔔 = avisos ligados.</p>`}`; })() : ""}
         <label>Quando o cliente tocar<select id="cy">${Object.entries(ACT).map(([k, v]) => `<option value="${k}" ${f.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
         ${f.type === "produto" ? (products.length ? `<label>Produto<select id="cpid">${products.map((p) => `<option value="${p.id}" ${f.productId === p.id ? "selected" : ""}>${U.esc(p.name)} · ${U.brl(p.price)}</option>`).join("")}</select></label>` : `<div class="alert">Cadastre produtos em Ajustes › Produtos e estoque.</div>`) : ""}
         ${f.type === "link" ? `<label>Link<input id="cu" inputmode="url" placeholder="https://…" value="${U.esc(f.url)}"></label>` : ""}
@@ -82,15 +86,16 @@ async function ownerCampaigns(el) {
       f.title = v("#ct").value; f.text = v("#cx").value; f.type = v("#cy").value;
       const ca = v("#ca").value;
       if (ca !== "um") f.audience = ca; else if (!f.audience.startsWith("cliente:")) f.audience = "um";
-      if (v("#cid") && v("#cid").value) f.audience = `cliente:${v("#cid").value}`;
       if (v("#cq")) f.cq = v("#cq").value;
       if (v("#cpid")) f.productId = v("#cpid").value; if (v("#cu")) f.url = v("#cu").value;
       f.coupon = v("#cc").checked;
       if (v("#ck")) { f.ckind = v("#ck").value; f.cvalue = v("#cv").value; f.capplies = v("#cw").value; f.cdays = v("#cd").value; }
       f.when = v("#cwhen").value; if (v("#cs")) f.sendAt = v("#cs").value;
     };
-    el.querySelectorAll("#ca, #cy, #cc, #ck, #cw, #cwhen, #cpid, #cid").forEach((x) => (x.onchange = () => { read(); draw(); }));
+    el.querySelectorAll("#ca, #cy, #cc, #ck, #cw, #cwhen, #cpid").forEach((x) => (x.onchange = () => { read(); draw(); }));
     const cqi = el.querySelector("#cq"); if (cqi) cqi.oninput = () => { read(); draw(); const n = el.querySelector("#cq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+    el.querySelectorAll("[data-pick]").forEach((b) => (b.onclick = () => { read(); f.audience = `cliente:${b.dataset.pick}`; draw(); }));
+    const ccl = el.querySelector("#cclear"); if (ccl) ccl.onclick = () => { read(); f.audience = "um"; f.cq = ""; draw(); };
     const cv = el.querySelector("#cv"); if (cv) cv.onchange = () => { read(); draw(); };
     el.querySelector("#send").onclick = async (e) => {
       read(); const btn = e.currentTarget; btn.disabled = true;
