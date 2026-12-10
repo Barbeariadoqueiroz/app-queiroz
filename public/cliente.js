@@ -329,21 +329,34 @@ export async function renderMore(me, shell) {
       <details><summary style="cursor:pointer;font-weight:600;margin-top:8px">+ Adicionar pessoa</summary>
         <form class="form" id="depf" style="margin-top:10px"><label>Nome completo<input name="name" required></label>
         <label>Data de nascimento<input name="birth" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" required></label>
+        <label class="check"><input type="checkbox" name="guardian"> Sou o pai, mãe ou responsável legal e autorizo a barbearia a guardar estes dados.</label>
         <button class="btn small" type="submit">Adicionar</button><p class="note" style="margin:0">Para colocar no plano, fale com a barbearia.</p></form></details>
     </section>
     <section class="card"><div class="label">Seus dados e regras</div>
       <div class="stack" style="margin-top:8px"><button class="btn ghost block" id="terms">Termos de Uso e Privacidade</button>
-      <a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(U.shopWhatsapp(), "Olá! Quero pedir uma cópia ou a exclusão dos meus dados do app.")}">Pedir meus dados ou exclusão</a></div></section>`);
+      <a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(U.shopWhatsapp(), "Olá! Quero pedir uma cópia dos meus dados do app.")}">Pedir uma cópia dos meus dados</a>
+      <button class="btn ghost block" id="delme" style="color:var(--red);border-color:var(--red)">Apagar minha conta</button></div></section>`);
   U.$app.querySelectorAll("[data-rw]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar?"; return; }
     try { const r = await U.api("POST", "/extras/redeem", { rewardId: b.dataset.rw }); U.toast(`Resgatado! Código ${r.code}`); renderMore(me, shell); } catch (e) { U.toast(e.message); }
   }));
   const an = U.$app.querySelector("#anon"); if (an) an.onchange = () => U.api("POST", "/extras/challenge-anon", { anon: an.checked }).then(() => U.toast("Salvo.")).catch((e) => U.toast(e.message));
   U.$app.querySelector("#terms").onclick = showTermsSheet;
+  U.$app.querySelector("#delme").onclick = () => {
+    const sh = U.openSheet("Apagar minha conta", `<p style="margin-top:0">Isso apaga seu nome, celular, data de nascimento, família, fotos e avisos, e cancela seus horários marcados. Seus pontos, cupons e crédito se perdem. Os pagamentos ficam guardados sem o seu nome, porque a barbearia é obrigada a manter o registro.</p>
+      <p><b>Não dá para desfazer.</b> Se tiver plano, combine o cancelamento com a barbearia.</p>
+      <form class="form" id="delf"><label>Digite seu código para confirmar<input name="pin" type="password" inputmode="numeric" maxlength="6" required></label>
+      <button class="btn block" type="submit" style="background:var(--red)">Apagar minha conta</button></form>`);
+    sh.querySelector("#delf").onsubmit = async (e) => {
+      e.preventDefault();
+      try { await U.api("POST", "/me/delete", { pin: e.target.pin.value }); U.closeSheet(); U.toast("Conta apagada."); U.go("/entrar", true); }
+      catch (err) { U.toast(err.message); }
+    };
+  };
   pushCard(document.getElementById("pushmore"), U);
   const df = U.$app.querySelector("#depf");
   df.birth.oninput = () => { const d = df.birth.value.replace(/\D/g, "").slice(0, 8); df.birth.value = d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };
-  df.onsubmit = async (e) => { e.preventDefault(); try { await U.api("POST", "/extras/dependents", { name: df.name.value, birthDate: df.birth.value }); U.toast("Adicionado."); location.reload(); } catch (err) { U.toast(err.message); } };
+  df.onsubmit = async (e) => { e.preventDefault(); try { await U.api("POST", "/extras/dependents", { name: df.name.value, birthDate: df.birth.value, guardianOk: df.guardian.checked }); U.toast("Adicionado."); location.reload(); } catch (err) { U.toast(err.message); } };
 }
 
 

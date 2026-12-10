@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+process.env.INFINITEPAY_HANDLE = "filipequeiroz01";
 process.env.SESSION_SECRET = "x".repeat(40);
 process.env.OWNER_SETUP_TOKEN = "setup-123";
 process.env.ALLOW_FAKE_DATE = "1";
@@ -30,7 +31,7 @@ function client(hoje = "2026-12-09", agora = "08:00") {
 test("termos: depois de publicados, 1º acesso exige aceite e versão nova pede de novo", async () => {
   _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
   await dono("PUT", "/admin/terms", { terms: "Regras do clube...", privacy: "Seus dados...", publish: true });
   const r0 = await dono("POST", "/admin/clients", { name: "Ana Lima", phone: "21911112222" });
   const tok = (await dono("POST", `/admin/clients/${r0.data.client.id}/access`)).data.link.split("/acesso/")[1];
@@ -50,7 +51,7 @@ test("termos: depois de publicados, 1º acesso exige aceite e versão nova pede 
 test("avaliação, pontos, resgate, indicação e dependentes", async () => {
   _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
   await dono("POST", "/admin/team/me", { barber: true });
   const mk = async (name, phone, plan) => {
     const id = (await dono("POST", "/admin/clients", { name, phone, plan, startCycle: "2026-12" })).data.client.id;
@@ -117,6 +118,7 @@ test("avaliação, pontos, resgate, indicação e dependentes", async () => {
   r = await bruno("POST", "/agenda/my/book", { date: "2026-12-10", start: "11:00", services: ["corte"], dependentId: lucas.id });
   assert.equal(r.data.appt.clientName, "Lucas Reis"); assert.equal(r.data.appt.payment, "plano");
   // cliente adiciona dependente sem plano
-  r = await ana("POST", "/extras/dependents", { name: "Maria Lima", birthDate: "01/02/2018" });
+  assert.equal((await ana("POST", "/extras/dependents", { name: "Maria Lima", birthDate: "01/02/2018" })).status, 400, "precisa do consentimento do responsável");
+  r = await ana("POST", "/extras/dependents", { name: "Maria Lima", birthDate: "01/02/2018", guardianOk: true });
   assert.equal(r.status, 201);
 });

@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+process.env.INFINITEPAY_HANDLE = "filipequeiroz01";
 process.env.SESSION_SECRET = "x".repeat(40);
 process.env.OWNER_SETUP_TOKEN = "setup-123";
 process.env.ALLOW_FAKE_DATE = "1";
@@ -34,7 +35,7 @@ function client(hoje = "2026-12-09", agora = "08:00") {
 async function setup() {
   _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
   await dono("POST", "/admin/team/me", { barber: true });
   const mk = async (name, phone, plan, method = "pix") => {
     const r = await dono("POST", "/admin/clients", { name, phone, plan, method, startCycle: "2026-12" });

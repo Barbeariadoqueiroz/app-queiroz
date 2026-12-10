@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 process.env.SESSION_SECRET ||= "dev-".repeat(10);
 process.env.OWNER_SETUP_TOKEN ||= "setup-dev";
+process.env.INFINITEPAY_HANDLE ||= "teste-local";
 process.env.QUEIROZ_MEMORY_STORE = "1";
 process.env.ALLOW_FAKE_DATE = "1";
 const { handleApi } = await import("../lib/api.mjs");
