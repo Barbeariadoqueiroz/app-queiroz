@@ -1,7 +1,7 @@
 import { thumb, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // App do barbeiro: vender bebida/produto e comissão (com metas e recebimentos).
 let U;
-export function initBarbeiro(ui) { U = ui; return { sellPage, sellSheet, commissionPage }; }
+export function initBarbeiro(ui) { U = ui; return { sellPage, sellSheet, commissionPage, earnTable }; }
 
 const d2 = (date) => date.slice(8) + "/" + date.slice(5, 7);
 const PAY = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão" };
@@ -123,7 +123,30 @@ async function commissionPage(el, me, opts = {}) {
       <p class="note">Só atendimento finalizado conta; falta não conta.</p></div>` : ""}
     ${cm.noExtract ? `<p class="note">O extrato de cada atendimento fica com o dono.</p>` : `<details class="card"><summary style="cursor:pointer;font-weight:600">Extrato (${cm.lines.length})</summary>
       <ul class="history">${cm.lines.slice().reverse().map((l) => `<li><div><b>${U.esc(l.client || "")}</b><small>${d2(l.date)}${l.start ? ` ${l.start}` : ""} · ${KIND[l.kind]} · ${U.esc(l.what)}</small></div><b>${U.brl(l.amount)}</b></li>`).join("") || "<li>Nada ainda.</li>"}</ul></details>`}
+    <a class="btn ghost block" href="${opts.barber ? `#` : "/barbeiro/ganhos"}" ${opts.barber ? `id="tabbtn"` : "data-go"} style="margin:12px 0">💵 ${opts.barber ? "Ver tabela do que ele ganha" : "Quanto eu ganho por serviço e produto"}</a>
     <div class="section-title"><h3>${opts.barber ? "Recebimentos" : "Meus recebimentos"}</h3></div>
     <div class="card">${pay.payouts.length ? `<ul class="history">${pay.payouts.map((p) => `<li><div><b>${U.brl(p.total)}</b><small>Pago em ${d2(p.paidAt)} · ${PAY[p.method] || p.method} · período ${d2(p.from)} a ${d2(p.to)}${p.bonus ? ` · bônus ${U.brl(p.bonus)}` : ""}${p.valeSum ? ` · vales −${U.brl(p.valeSum)}` : ""}</small></div></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum pagamento registrado ainda.</p>`}
       ${pay.vales.filter((v) => !v.discounted).length ? `<div class="alert" style="margin:10px 0 0">Vales a descontar no próximo acerto: ${pay.vales.filter((v) => !v.discounted).map((v) => `${U.brl(v.amount)} (${d2(v.date)})`).join(", ")}</div>` : ""}</div>`;
+  const tb = el.querySelector("#tabbtn");
+  if (tb) tb.onclick = (e) => { e.preventDefault(); const sh = U.openSheet("Quanto ele ganha", `<div id="tbx"></div>`); earnTable(sh.querySelector("#tbx"), { barber: opts.barber }); };
+}
+
+/** Tabela do que o barbeiro ganha por serviço, por corte do plano e por produto. */
+async function earnTable(el, opts = {}) {
+  const t = await U.api("GET", `/staff/tabela${opts.barber ? `?barber=${opts.barber}` : ""}`);
+  const row = (a, b, c) => `<div class="row" style="align-items:flex-start"><span>${a}${c ? `<br><small style="color:var(--muted)">${c}</small>` : ""}</span><b style="color:var(--green-ink, var(--green));white-space:nowrap">${b}</b></div>`;
+  const main = t.services.filter((s) => !s.extra), extras = t.services.filter((s) => s.extra);
+  const prodByCat = {}; for (const p of t.products) (prodByCat[p.cat] ||= []).push(p);
+  el.innerHTML = `${opts.barber ? "" : `<h2 style="margin:4px 0 4px">Quanto eu ganho</h2>`}
+    <p class="note" style="margin-top:0">${opts.barber ? "A parte dele" : "Sua parte"} nos serviços é <b>${t.rate}%</b>. Os valores mudam se o dono mudar preço ou comissão.</p>
+    <div class="card"><div class="label">Serviços avulsos (cliente paga na hora)</div>
+      ${main.map((s) => row(U.esc(s.name), U.brl(s.earn), `cliente paga ${U.brl(s.price)}`)).join("") || `<p class="note">Nenhum serviço.</p>`}</div>
+    ${extras.length ? `<div class="card"><div class="label">Extras</div>
+      ${extras.map((s) => row(`${U.esc(s.name)} · avulso`, U.brl(s.earn), `cliente paga ${U.brl(s.price)}`) + (s.earnSub !== null ? row(`${U.esc(s.name)} · assinante`, U.brl(s.earnSub), `assinante paga ${U.brl(s.priceSub)}`) : "")).join("")}</div>` : ""}
+    <div class="card"><div class="label">Cortes do plano (assinante)</div>
+      ${t.plans.map((p) => row(U.esc(p.name), `${U.brl(p.earn)} por vinda`, `plano ${U.brl(p.price)} ÷ ${t.divisor} = ${U.brl(p.perCut)} por corte${p.earn5 !== null ? ` · se vier 5 vezes no mês: ${U.brl(p.earn5)}` : ""}`)).join("")}
+      <p class="note" style="margin:6px 0 0">Cada vinda do assinante vale o plano dividido por ${t.divisor}. Barba, sobrancelha e combo entram no Plano Completo.</p></div>
+    <div class="card"><div class="label">Produtos e bebidas (por unidade vendida)</div>
+      ${Object.entries(prodByCat).map(([c, list]) => `<div class="hint" style="margin-top:8px">${U.esc(c)}</div>${list.map((p) => row(U.esc(p.name), p.earn ? U.brl(p.earn) : "—", `vende por ${U.brl(p.price)}`)).join("")}`).join("") || `<p class="note">Nenhum produto à venda.</p>`}</div>
+    ${t.goals ? `<div class="card"><div class="label">Bônus de meta no mês</div>${(t.goals.tiers || []).map((g) => row(`${g.n} atendimentos finalizados`, U.brl(g.bonus))).join("")}${t.goals.newSubBonus ? row("Cada cliente novo seu que assinar", U.brl(t.goals.newSubBonus)) : ""}<p class="note" style="margin:6px 0 0">As faixas não somam: vale a maior que você bater.</p></div>` : ""}`;
 }

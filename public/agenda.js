@@ -415,7 +415,7 @@ async function renderBarber(me) {
     <nav class="tabs" aria-label="Menu do barbeiro">
       <a href="/barbeiro" data-go class="${tab === "agenda" ? "on" : ""}"><span>📅</span>Agenda</a>
       ${can("vender") ? `<a href="/barbeiro/vender" data-go class="${tab === "vender" ? "on" : ""}"><span>🥤</span>Vender</a>` : ""}
-      <a href="/barbeiro/comissao" data-go class="${tab === "comissao" ? "on" : ""}"><span>💰</span>Comissão</a>
+      <a href="/barbeiro/comissao" data-go class="${tab === "comissao" || tab === "ganhos" ? "on" : ""}"><span>💰</span>Comissão</a>
       <a href="/barbeiro/horario" data-go class="${tab === "horario" ? "on" : ""}"><span>🕘</span>Horário</a>
     </nav>`;
 
@@ -425,6 +425,7 @@ async function renderBarber(me) {
   if (tab === "vender" && !can("vender")) { U.$app.innerHTML = shell(`<div class="alert">O dono desligou a venda pelo app do barbeiro.</div>`); return; }
   if (tab === "vender") { U.$app.innerHTML = shell(`<div id="sellbox"></div>`); return U.sellPage(document.getElementById("sellbox"), me); }
   if (tab === "comissao") { U.$app.innerHTML = shell(`<div id="cmbox"></div>`); return U.commissionPage(document.getElementById("cmbox"), me); }
+  if (tab === "ganhos") { U.$app.innerHTML = shell(`<div id="cmbox"></div>`); return U.earnTable(document.getElementById("cmbox")); }
   if (tab === "horario") {
     const r = await U.api("GET", "/agenda/my-hours");
     U.$app.innerHTML = shell(`<h2 style="margin:6px 0 4px">Meu horário de trabalho</h2>

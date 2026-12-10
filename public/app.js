@@ -1,9 +1,9 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=16";
+import { initAgenda } from "/agenda.js?v=17";
 import { initCliente } from "/cliente.js?v=9";
 import { initDonoExtras } from "/dono-extras.js?v=4";
-import { initBarbeiro } from "/barbeiro.js?v=8";
+import { initBarbeiro } from "/barbeiro.js?v=9";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=9";
 import { initDonoAvisos } from "/dono-avisos.js?v=8";
 
@@ -95,7 +95,7 @@ const homeFor = (role) => (role === "dono" ? "/painel" : role === "barbeiro" ? "
 let ME = null;
 const BB = initBarbeiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), me: () => ME?.user || {} });
 const AG = initAgenda({
-  sellPage: (...a) => BB.sellPage(...a), sellSheet: (...a) => BB.sellSheet(...a), commissionPage: (...a) => BB.commissionPage(...a),
+  sellPage: (...a) => BB.sellPage(...a), sellSheet: (...a) => BB.sellSheet(...a), commissionPage: (...a) => BB.commissionPage(...a), earnTable: (...a) => BB.earnTable(...a),
   api, esc, brl, toast, wa, maskPhone, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s),
   $app, me: () => ME?.user || {}, plans: () => CONFIG.plans, accessSheet: (r, n) => accessSheet(r, n),
 });
