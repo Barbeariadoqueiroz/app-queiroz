@@ -38,7 +38,8 @@ async function ownerPayouts(el, pre = {}) {
         <div class="toolbar" style="margin:0"><button class="btn small ghost" data-q="semana">Esta semana</button><button class="btn small ghost" data-q="mes">Mês do plano</button></div>
       </div></div>
       ${p.error ? `<div class="alert red">${U.esc(p.error)}</div>` : `
-      ${p.overlap.length ? `<div class="alert red"><b>Atenção: parte desse período já foi paga.</b>${p.overlap.map((o) => `<div style="font-size:14px">${d2(o.from)} a ${d2(o.to)} · ${o.kinds.map((k) => KIND[k]).join(", ")} · ${U.brl(o.total)} (pago em ${d2(o.paidAt)})</div>`).join("")}</div>` : ""}
+      ${p.overlap.length ? `<div class="alert"><b>Parte desse período já foi paga.</b>${p.overlap.map((o) => `<div style="font-size:14px">${d2(o.from)} a ${d2(o.to)} · ${o.kinds.map((k) => KIND[k]).join(", ")} · ${U.brl(o.total)} (pago em ${d2(o.paidAt)})</div>`).join("")}
+        <div style="font-size:14px;margin-top:6px">${p.alreadyPaid?.n ? `${p.alreadyPaid.n} ${p.alreadyPaid.n === 1 ? "item já pago não entra" : "itens já pagos não entram"} de novo (${U.brl(p.alreadyPaid.amount)}). ` : ""}Abaixo aparece só o que ainda não foi pago. Pagou errado? Use "Desfazer pagamento" em Já pagos.</div></div>` : ""}
       <div class="card">
         <div class="label">${U.esc(b?.name || "")} · ${d2(st.from)} a ${d2(st.to)}</div>
         ${p.lines.length ? p.lines.map((l) => `<div class="row"><span>${d2(l.date)} ${l.start || ""} · ${KIND[l.kind]} · ${U.esc(l.client || "")} · ${U.esc(l.what)}</span><b>${U.brl(l.amount)}</b></div>`).join("") : `<p class="note">Nada nesse período.</p>`}
@@ -58,10 +59,16 @@ async function ownerPayouts(el, pre = {}) {
         <button class="btn small" id="vale">Registrar vale para ${U.esc(b?.name?.split(" ")[0] || "")}</button></div></div>
       <h3 style="margin:20px 0 8px">Já pagos</h3>
       <div class="stack">${st.hist.payouts.map((x) => `<div class="card" style="margin:0"><div class="plan-head"><div><b>${U.brl(x.total)}</b> · ${x.method === "dinheiro" ? "Dinheiro" : "Pix"} em ${d2(x.paidAt)}</div></div>
-        <div class="note" style="margin-top:4px">${d2(x.from)} a ${d2(x.to)} · ${x.kinds.map((k) => KIND[k]).join(", ")} · comissão ${U.brl(x.subtotal)}${x.bonus ? ` + bônus ${U.brl(x.bonus)}` : ""}${x.valeSum ? ` − vales ${U.brl(x.valeSum)}` : ""}</div></div>`).join("") || `<div class="empty">Nenhum pagamento registrado.</div>`}</div>
+        <div class="note" style="margin-top:4px">${d2(x.from)} a ${d2(x.to)} · ${x.kinds.map((k) => KIND[k]).join(", ")} · comissão ${U.brl(x.subtotal)}${x.bonus ? ` + bônus ${U.brl(x.bonus)}` : ""}${x.valeSum ? ` − vales ${U.brl(x.valeSum)}` : ""}</div>
+        <button type="button" class="btn small ghost" data-undopay="${x.id}" style="margin-top:8px">Desfazer pagamento</button></div>`).join("") || `<div class="empty">Nenhum pagamento registrado.</div>`}</div>
       ${st.hist.vales.length ? `<h3 style="margin:20px 0 8px">Vales</h3><div class="list">${st.hist.vales.map((v) => `<div class="row" style="padding:10px 14px"><span>${d2(v.date)} · ${U.esc(v.note || "Vale")} ${v.discounted ? `<span class="chip ok mini">descontado</span>` : `<span class="chip warn mini">em aberto</span>`}</span><span><b>${U.brl(v.amount)}</b> ${v.discounted ? "" : `<button class="btn small ghost" data-del="${v.id}">Apagar</button>`}</span></div>`).join("")}</div>` : ""}`;
 
     const reload = async () => { el.querySelector("#pay")?.setAttribute("disabled", ""); await load(); draw(); };
+    el.querySelectorAll("[data-undopay]").forEach((b) => (b.onclick = async () => {
+      if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Toque de novo para desfazer"; b.classList.remove("ghost"); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "Desfazer pagamento"; b.classList.add("ghost"); } }, 5000); return; }
+      b.disabled = true;
+      try { await U.api("POST", "/admin/payouts/cancel", { barberId: st.barber, id: b.dataset.undopay }); U.toast("Pagamento desfeito. Os valores voltaram a ficar em aberto."); await reload(); } catch (e) { U.toast(e.message); b.disabled = false; }
+    }));
     el.querySelector("#pb").onchange = (e) => { st.barber = e.target.value; reload(); };
     el.querySelector("#pf").onchange = (e) => { st.from = e.target.value; reload(); };
     el.querySelector("#pt").onchange = (e) => { st.to = e.target.value; reload(); };
