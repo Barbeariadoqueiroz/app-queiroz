@@ -4,7 +4,7 @@ import { initAgenda } from "/agenda.js?v=12";
 import { initCliente } from "/cliente.js?v=7";
 import { initDonoExtras } from "/dono-extras.js?v=3";
 import { initBarbeiro } from "/barbeiro.js?v=6";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=5";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=6";
 import { initDonoAvisos } from "/dono-avisos.js?v=7";
 
 const $app = document.getElementById("app");
@@ -411,7 +411,7 @@ async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
 
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
-  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas de bebidas e produtos"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
+  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar pontos da fase de teste"]]],

@@ -104,7 +104,7 @@ export function productHealth(p) {
 }
 
 async function ownerProducts(el) {
-  let list = sortProducts((await U.api("GET", "/admin/products")).products.map((p) => ({ ...p, commission: { ...p.commission } })));
+  let list = sortProducts((await U.api("GET", "/admin/products")).products.map((p) => ({ ...p, stock0: p.stock, commission: { ...p.commission } })));
   let media = (await U.api("GET", "/admin/media")).map;
   const draw = () => {
     el.innerHTML = `<h2 class="page-h">Produtos e estoque</h2>
@@ -141,7 +141,7 @@ async function ownerProducts(el) {
     }));
     el.querySelector("#save").onclick = async () => {
       read();
-      try { list = sortProducts((await U.api("PUT", "/admin/products", { products: list })).products.map((p) => ({ ...p, commission: { ...p.commission } }))); U.toast("Produtos salvos."); draw(); }
+      try { list = sortProducts((await U.api("PUT", "/admin/products", { products: list })).products.map((p) => ({ ...p, stock0: p.stock, commission: { ...p.commission } }))); U.toast("Produtos salvos."); draw(); }
       catch (e) { U.toast(e.message); }
     };
   };
@@ -211,28 +211,62 @@ async function ownerMoney(el) {
 
 // ---------- Vendas ----------
 async function ownerSales(el) {
-  const st = { from: todayISO(), to: todayISO() };
+  const t = todayISO(); const ym = t.slice(0, 7);
+  const prevM = (() => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7); })();
+  const lastDay = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
+  const presets = { hoje: ["Hoje", t, t], mes: ["Este mês", `${ym}-01`, t], ant: ["Mês passado", `${prevM}-01`, lastDay(prevM)] };
+  const st = { p: "mes", from: presets.mes[1], to: presets.mes[2], kind: "tudo" };
+  const PAYN = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão", fiado: "Pendurado (fiado)" };
   const load = async () => {
-    const r = await U.api("GET", `/admin/sales?from=${st.from}&to=${st.to}`);
+    el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2><div class="loading">Carregando…</div>`;
+    let r; try { r = await U.api("GET", `/admin/sales?from=${st.from}&to=${st.to}`); } catch (e) { el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2><div class="alert red">${U.esc(e.message)}</div>`; return; }
+    const kindOf = (id) => r.products.find((p) => p.id === id)?.kind || "produto";
+    const okKind = (k) => st.kind === "tudo" || (st.kind === "bebida" ? k === "bebida" : k !== "bebida");
     const sales = r.sales.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-    let tot = 0, cost = 0, comm = 0, fiado = 0; const byBarber = new Map(), byProd = new Map();
+    let tot = 0, cost = 0, comm = 0, fiado = 0; const byBarber = new Map(), byProd = new Map(), byPay = new Map();
+    const P = (id, name) => { if (!byProd.has(id)) byProd.set(id, { name, q: 0, v: 0, lucro: 0, inQ: 0, inV: 0 }); return byProd.get(id); };
+    const shown = [];
     for (const s of sales) {
+      let any = false;
       for (const i of s.items) {
+        if (!okKind(kindOf(i.id))) continue; any = true;
         const v = i.price * i.qty; const c = i.commission?.type === "pct" ? Math.round((v * i.commission.value) / 100) : (i.commission?.value || 0) * i.qty;
-        tot += v; cost += (i.cost || 0) * i.qty; comm += c; if (s.pay === "fiado") fiado += v;
+        const ct = (i.cost || 0) * i.qty;
+        tot += v; cost += ct; comm += c; if (s.pay === "fiado") fiado += v;
         byBarber.set(s.barberName, (byBarber.get(s.barberName) || 0) + v);
-        const bp = byProd.get(i.name) || { q: 0, v: 0 }; bp.q += i.qty; bp.v += v; byProd.set(i.name, bp);
+        const pk = s.pay === "fiado" ? "fiado" : (s.method || "dinheiro"); byPay.set(pk, (byPay.get(pk) || 0) + v);
+        const bp = P(i.id, i.name); bp.q += i.qty; bp.v += v; bp.lucro += v - ct - c;
       }
+      if (any) shown.push(s);
     }
-    el.innerHTML = `<h2 class="page-h">Vendas de bebidas e produtos</h2>
-      <div class="card"><div class="form"><div class="two"><label>De<input type="date" id="sf" value="${st.from}"></label><label>Até<input type="date" id="st" value="${st.to}"></label></div></div></div>
-      <div class="tiles"><div class="tile" style="cursor:default"><b>${U.brl(tot)}</b><span>Vendido</span></div><div class="tile" style="cursor:default"><b>${U.brl(tot - cost - comm)}</b><span>Sobra para a casa</span></div>
-        <div class="tile" style="cursor:default"><b>${U.brl(comm)}</b><span>Comissão da equipe</span></div><div class="tile ${fiado ? "red" : ""}" style="cursor:default"><b>${U.brl(fiado)}</b><span>Pendurado (fiado)</span></div></div>
-      ${byProd.size ? `<div class="card"><div class="label">Por produto</div>${[...byProd].sort((a, b) => b[1].v - a[1].v).map(([n, x]) => `<div class="row"><span>${U.esc(n)} · ${x.q} un.</span><b>${U.brl(x.v)}</b></div>`).join("")}</div>` : ""}
-      ${byBarber.size ? `<div class="card"><div class="label">Por barbeiro</div>${[...byBarber].map(([n, v]) => `<div class="row"><span>${U.esc(n)}</span><b>${U.brl(v)}</b></div>`).join("")}</div>` : ""}
-      <div class="list">${sales.map((s) => `<div class="row" style="padding:10px 14px"><span>${d2(s.date)} ${s.time} · ${U.esc(s.buyerName)} · ${s.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} <small>(${U.esc(s.barberName)}${s.pay === "fiado" ? ", fiado" : ""})</small></span><b>${U.brl(s.total)}</b></div>`).join("") || `<div class="empty">Nenhuma venda nesse período.</div>`}</div>`;
-    el.querySelector("#sf").onchange = (e) => { st.from = e.target.value; load(); };
-    el.querySelector("#st").onchange = (e) => { st.to = e.target.value; load(); };
+    let buy = 0; const moves = r.moves.filter((m) => okKind(m.kind)).sort((a, b) => b.at.localeCompare(a.at));
+    for (const m of moves) if (m.type === "entrada") { buy += m.total; const bp = P(m.productId, m.name); bp.inQ += m.qty; bp.inV += m.total; }
+    const lucro = tot - cost - comm;
+    const tile = (v, l, cls = "") => `<div class="tile ${cls}" style="cursor:default"><b>${v}</b><span>${l}</span></div>`;
+    const stockOf = (id) => r.products.find((p) => p.id === id)?.stock;
+    el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2>
+      <p class="note" style="margin-top:0">Balanço da geladeira e dos produtos: o que entrou de dinheiro, o que custou, a comissão e o que sobrou para a casa. "Compras de estoque" conta quando você aumenta o estoque em Ajustes › Produtos e estoque (pelo custo da nota).</p>
+      <div class="chips-pick" style="margin-bottom:8px">${Object.entries(presets).map(([k, v]) => `<button class="chip ${st.p === k ? "" : "off"}" data-p="${k}">${v[0]}</button>`).join("")}<button class="chip ${st.p === "livre" ? "" : "off"}" data-p="livre">Escolher datas</button></div>
+      ${st.p === "livre" ? `<div class="card"><div class="form"><div class="two"><label>De<input type="date" id="sf" value="${st.from}"></label><label>Até<input type="date" id="st" value="${st.to}"></label></div></div></div>` : ""}
+      <div class="chips-pick" style="margin-bottom:12px">${[["tudo", "Tudo"], ["bebida", "Geladeira (bebidas)"], ["produto", "Produtos"]].map(([k, v]) => `<button class="chip ${st.kind === k ? "" : "off"}" data-k="${k}">${v}</button>`).join("")}</div>
+      <div class="tiles">${tile(U.brl(tot), "Faturamento (vendido)")}${tile(U.brl(cost), "Custo do que saiu")}${tile(U.brl(comm), "Comissão da equipe")}${tile(U.brl(lucro), "Lucro da casa", lucro < 0 ? "red" : "")}
+        ${tile(U.brl(buy), "Compras de estoque (saída de dinheiro)")}${tile(U.brl(fiado), "Pendurado (ainda a receber)", fiado ? "red" : "")}</div>
+      <div class="card"><div class="label">Entradas e saídas de dinheiro no período</div>
+        <div class="row"><span>Entrou (vendas pagas)</span><b>${U.brl(tot - fiado)}</b></div>
+        <div class="row"><span>Saiu: compras de estoque</span><b>− ${U.brl(buy)}</b></div>
+        <div class="row"><span>Saiu: comissão das vendas</span><b>− ${U.brl(comm)}</b></div>
+        <div class="row total"><span>Saldo do período</span><span>${U.brl(tot - fiado - buy - comm)}</span></div>
+        <p class="note" style="margin:6px 0 0">O saldo pode ficar negativo num mês em que você comprou estoque para vender depois. Para ver se o produto dá lucro, olhe o "Lucro da casa".</p></div>
+      ${byPay.size ? `<div class="card"><div class="label">Por forma de pagamento</div>${[...byPay].map(([k, v]) => `<div class="row"><span>${PAYN[k] || k}</span><b>${U.brl(v)}</b></div>`).join("")}</div>` : ""}
+      ${byProd.size ? `<div class="card"><div class="label">Por produto</div>${[...byProd.entries()].sort((a, b) => b[1].v - a[1].v).map(([id, x]) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(x.name)}</b><br><small>Vendeu ${x.q} un.${x.inQ ? ` · entrou ${x.inQ} un. (${U.brl(x.inV)})` : ""}${stockOf(id) !== null && stockOf(id) !== undefined ? ` · estoque agora: ${stockOf(id)}` : ""}</small></span><span style="text-align:right"><b>${U.brl(x.v)}</b><br><small>lucro ${U.brl(x.lucro)}</small></span></div>`).join("")}</div>` : ""}
+      ${byBarber.size ? `<div class="card"><div class="label">Por quem vendeu</div>${[...byBarber].map(([n, v]) => `<div class="row"><span>${U.esc(n)}</span><b>${U.brl(v)}</b></div>`).join("")}</div>` : ""}
+      ${moves.length ? `<div class="card"><div class="label">Entradas e ajustes de estoque</div>${moves.map((m) => `<div class="row"><span>${d2(m.date)} · ${U.esc(m.name)} <small>${m.type === "entrada" ? `+${m.qty} un.` : `ajuste ${m.qty} un.`}</small></span><b>${m.type === "entrada" ? U.brl(m.total) : "—"}</b></div>`).join("")}</div>` : ""}
+      <div class="label" style="margin:14px 0 6px">Vendas (${shown.length})</div>
+      <div class="list">${shown.map((s) => `<div class="row" style="padding:10px 14px"><span>${d2(s.date)} ${s.time} · ${U.esc(s.buyerName)} · ${s.items.filter((i) => okKind(kindOf(i.id))).map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} <small>(${U.esc(s.barberName)}${s.pay === "fiado" ? ", fiado" : s.method ? `, ${PAYN[s.method] || s.method}` : ""})</small></span><b>${U.brl(s.total)}</b></div>`).join("") || `<div class="empty">Nenhuma venda nesse período.</div>`}</div>`;
+    el.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { st.p = b.dataset.p; if (presets[st.p]) { st.from = presets[st.p][1]; st.to = presets[st.p][2]; } load(); }));
+    el.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { st.kind = b.dataset.k; load(); }));
+    const sf = el.querySelector("#sf"), sto = el.querySelector("#st");
+    if (sf) { sf.onchange = () => { st.from = sf.value; load(); }; sto.onchange = () => { st.to = sto.value; load(); }; }
   };
   await load();
 }
