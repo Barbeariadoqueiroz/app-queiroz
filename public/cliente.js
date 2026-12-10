@@ -365,7 +365,7 @@ async function googleInvite(box) {
 let CART = {};
 async function renderShop(me, shell) {
   const r = await U.api("GET", "/shop");
-  let couponId, cat = "todas";
+  let couponId, cat = "todas", payPlan = false;
   const draw = () => {
     const items = r.products.filter((p) => CART[p.id]).map((p) => ({ id: p.id, price: p.price * CART[p.id], qty: CART[p.id] }));
     const sub = items.reduce((a, i) => a + i.price, 0);
@@ -379,7 +379,7 @@ async function renderShop(me, shell) {
     if (couponId === undefined || (couponId && !usable.some((c) => c.id === couponId))) couponId = usable[0]?.id || null;
     const off = offOf(usable.find((c) => c.id === couponId));
     U.$app.innerHTML = shell(`<h2 style="margin:4px 0 4px">Loja da barbearia</h2>
-      <p class="note" style="margin-top:0">Escolha, faça o pedido e pegue na barbearia. Você paga na hora de pegar.</p>
+      <p class="note" style="margin-top:0">Escolha, faça o pedido e pegue na barbearia. ${r.planBill ? "Você paga na hora de pegar ou junto com o plano." : "Você paga na hora de pegar."}</p>
       ${r.coupons.length ? `<div class="alert green">🎟️ Você tem ${r.coupons.length === 1 ? "um cupom" : `${r.coupons.length} cupons`}: ${r.coupons.map((c) => `<b>${U.esc(c.label)}</b> (até ${c.expires.split("-").reverse().join("/")})`).join(", ")}</div>` : ""}
       ${catBar(r.categories, r.products, cat)}${r.products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(byCat(r.products, cat)).map((p) => { const q = CART[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
         return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.alcohol ? " · +18" : ""}${out ? " · esgotado" : ""}</small></span>
@@ -388,6 +388,9 @@ async function renderShop(me, shell) {
         ${usable.map((c) => `<label class="row check" style="justify-content:space-between"><span><input type="radio" name="sc" value="${c.id}" ${couponId === c.id ? "checked" : ""}> 🎟️ ${U.esc(c.label)}</span><span>${couponId === c.id ? `− ${U.brl(off)}` : ""}</span></label>`).join("")}
         ${usable.length ? `<label class="row check"><span><input type="radio" name="sc" value="" ${couponId ? "" : "checked"}> Não usar cupom agora</span></label>` : ""}
         <div class="row total"><span>Total</span><span>${U.brl(sub - off)}</span></div>
+        ${r.planBill ? `<div class="pay-opts" style="margin-top:8px">
+          <label class="pay-opt ${payPlan ? "" : "on"}"><input type="radio" name="spp" value="" ${payPlan ? "" : "checked"}><span><b>Pago na barbearia</b><small>na hora de pegar</small></span></label>
+          <label class="pay-opt ${payPlan ? "on" : ""}" style="${r.planBill.ok && sub - off <= r.planBill.room ? "" : "opacity:.45"}"><input type="radio" name="spp" value="1" ${payPlan ? "checked" : ""} ${r.planBill.ok && sub - off <= r.planBill.room ? "" : "disabled"}><span><b>Pagar junto com o plano</b><small>${!r.planBill.ok ? U.esc(r.planBill.reason) : sub - off > r.planBill.room ? `Passa do seu limite (sobra ${U.brl(r.planBill.room)}).` : r.planBill.card ? "Seu plano é no cartão: esse valor você paga na barbearia, à parte." : "Vai junto no Pix do plano do dia 8."}</small></span></label></div>` : ""}
         <label class="form" style="margin-top:8px">Recado (opcional)<input id="snote" maxlength="200" placeholder="ex.: pego no sábado"></label>
         <button class="btn block" id="order" style="margin-top:10px">Fazer pedido</button></div>` : ""}
       ${r.orders.length ? `<div class="card"><div class="label">Meus pedidos</div>${r.orders.map((o) => `<div class="row"><span>${o.date.slice(8)}/${o.date.slice(5, 7)} · ${U.esc(o.items.map((i) => `${i.qty}× ${i.name}`).join(", "))}</span><span>${{ novo: "Recebido", separado: "<b>Pronto para pegar</b>", entregue: "Entregue", cancelado: "Cancelado" }[o.status]}</span></div>`).join("")}</div>` : ""}`);
@@ -396,11 +399,12 @@ async function renderShop(me, shell) {
     U.$app.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { CART[b.dataset.inc] = (CART[b.dataset.inc] || 0) + 1; draw(); }));
     U.$app.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { CART[b.dataset.dec] = Math.max(0, (CART[b.dataset.dec] || 0) - 1); if (!CART[b.dataset.dec]) delete CART[b.dataset.dec]; draw(); }));
     U.$app.querySelectorAll("[name=sc]").forEach((x) => (x.onchange = () => { couponId = x.value || null; draw(); }));
+    U.$app.querySelectorAll("[name=spp]").forEach((x) => (x.onchange = () => { payPlan = !!x.value; draw(); }));
     const ob = document.getElementById("order");
     if (ob) ob.onclick = async () => {
       ob.disabled = true;
       try {
-        await U.api("POST", "/shop/order", { items: Object.entries(CART).map(([id, qty]) => ({ id, qty })), couponId: couponId || null, note: document.getElementById("snote").value });
+        await U.api("POST", "/shop/order", { items: Object.entries(CART).map(([id, qty]) => ({ id, qty })), couponId: couponId || null, note: document.getElementById("snote").value, payPlan: payPlan && !!r.planBill?.ok });
         CART = {}; U.toast("Pedido feito! A barbearia vai separar para você."); renderShop(me, shell);
       } catch (e) { ob.disabled = false; U.toast(e.message); }
     };
@@ -415,30 +419,34 @@ async function renderDrink(me, shell, date, id) {
   try { r = await U.api("GET", `/drink/${encodeURIComponent(date)}/${encodeURIComponent(id)}`); }
   catch (e) { U.$app.innerHTML = shell(`<div class="alert">${U.esc(e.message)}</div><a class="btn" href="/app" data-go>Voltar ao início</a>`); return; }
   const cart = {};
+  let payPlan = false;
   const draw = () => {
     const tot = r.drinks.reduce((s, p) => s + (cart[p.id] || 0) * p.price, 0);
     const pref = `<label class="check" style="margin-top:14px"><input type="checkbox" id="dpref" ${r.on ? "checked" : ""}> Quero receber essa oferta durante o atendimento</label>`;
     if (r.order) {
       U.$app.innerHTML = shell(`<section class="card"><div class="label">Bebida</div><h3 style="margin:6px 0">${r.order.status === "entregue" ? "Entregue. Aproveite! 🥤" : `Pedido feito! O ${U.esc(r.barber)} já foi avisado e leva até você.`}</h3>
-        <p class="note">${r.order.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} · ${U.brl(r.order.total)}. Você paga junto com o atendimento.</p></section>${pref}
+        <p class="note">${r.order.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} · ${U.brl(r.order.total)}. ${r.order.payPlan ? "Vai junto com o seu plano." : "Você paga junto com o atendimento."}</p></section>${pref}
         <a class="btn ghost block" href="/app" data-go style="margin-top:12px">Voltar ao início</a>`);
     } else if (!r.open) {
       U.$app.innerHTML = shell(`<div class="alert">Esse atendimento já terminou. Se quiser uma bebida, é só pedir na barbearia.</div>${pref}<a class="btn" href="/app" data-go style="margin-top:12px">Voltar ao início</a>`);
     } else {
       U.$app.innerHTML = shell(`<h2 style="margin:4px 0 4px">Que tal uma bebida? 🥤</h2>
-        <p class="note" style="margin-top:0">Escolha e o ${U.esc(r.barber)} leva até você. Paga junto com o atendimento.</p>
+        <p class="note" style="margin-top:0">Escolha e o ${U.esc(r.barber)} leva até você. ${r.planBill ? "" : "Paga junto com o atendimento."}</p>
         ${r.drinks.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(r.drinks).map((p) => { const q = cart[p.id] || 0;
           return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.alcohol ? " · +18" : ""}</small></span>
           <span class="qty"><button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button></span></div>`; }).join("") || `<div class="empty">Nenhuma bebida gelada agora.</div>`}</div>
-        ${tot ? `<div class="card"><div class="row total" style="border:0"><span>Total</span><span>${U.brl(tot)}</span></div><button class="btn block" id="dgo" style="margin-top:8px">Pedir</button></div>` : ""}
+        ${tot ? `<div class="card"><div class="row total" style="border:0"><span>Total</span><span>${U.brl(tot)}</span></div>${r.planBill ? (() => { const can = r.planBill.ok && tot <= r.planBill.room; return `<div class="pay-opts" style="margin-top:8px">
+          <label class="pay-opt ${payPlan && can ? "" : "on"}"><input type="radio" name="dpp" value="" ${payPlan && can ? "" : "checked"}><span><b>Pago no atendimento</b><small>junto com o corte</small></span></label>
+          <label class="pay-opt ${payPlan && can ? "on" : ""}" style="${can ? "" : "opacity:.45"}"><input type="radio" name="dpp" value="1" ${payPlan && can ? "checked" : ""} ${can ? "" : "disabled"}><span><b>Pagar junto com o plano</b><small>${!r.planBill.ok ? U.esc(r.planBill.reason) : tot > r.planBill.room ? `Passa do seu limite (sobra ${U.brl(r.planBill.room)}).` : r.planBill.card ? "Seu plano é no cartão: esse valor você paga à parte." : "Vai junto no Pix do plano do dia 8."}</small></span></label></div>`; })() : ""}<button class="btn block" id="dgo" style="margin-top:8px">Pedir</button></div>` : ""}
         <a class="btn ghost block" href="/app" data-go style="margin-top:8px">Agora não, obrigado</a>${pref}`);
       bindSortBar(U.$app, () => draw());
       U.$app.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { cart[b.dataset.inc] = (cart[b.dataset.inc] || 0) + 1; draw(); }));
       U.$app.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { cart[b.dataset.dec] = Math.max(0, (cart[b.dataset.dec] || 0) - 1); draw(); }));
+      U.$app.querySelectorAll("[name=dpp]").forEach((x) => (x.onchange = () => { payPlan = !!x.value; draw(); }));
       const go = U.$app.querySelector("#dgo");
       if (go) go.onclick = async () => {
         go.disabled = true;
-        try { const x = await U.api("POST", `/drink/${date}/${id}`, { items: Object.entries(cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })) }); r.order = x.order; U.toast("Pedido enviado ao barbeiro."); draw(); }
+        try { const x = await U.api("POST", `/drink/${date}/${id}`, { items: Object.entries(cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })), payPlan: payPlan && !!r.planBill?.ok && tot <= r.planBill.room }); r.order = x.order; U.toast("Pedido enviado ao barbeiro."); draw(); }
         catch (e) { go.disabled = false; U.toast(e.message); }
       };
     }

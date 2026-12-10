@@ -1,11 +1,11 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=17";
-import { initCliente } from "/cliente.js?v=9";
+import { initAgenda } from "/agenda.js?v=18";
+import { initCliente } from "/cliente.js?v=10";
 import { initDonoExtras } from "/dono-extras.js?v=4";
-import { initBarbeiro } from "/barbeiro.js?v=9";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=9";
-import { initDonoAvisos } from "/dono-avisos.js?v=8";
+import { initBarbeiro } from "/barbeiro.js?v=10";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=10";
+import { initDonoAvisos } from "/dono-avisos.js?v=9";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -311,9 +311,9 @@ function renderClient(me) {
   const home = () => {
     if (s.state === "sem_plano") {
       const fi = me.fiado && (me.fiado.enabled || me.fiado.balance) ? `<div class="card"><div class="label">Minha conta na barbearia</div>
-      <div class="row"><span>Pendurado</span><b>${brl(me.fiado.balance)}</b></div><div class="row"><span>Limite</span><span>${brl(me.fiado.limit)}</span></div>
+      <div class="row"><span>Para pagar junto com o plano</span><b>${brl(me.fiado.balance)}</b></div><div class="row"><span>Limite</span><span>${brl(me.fiado.limit)}</span></div>
       ${(me.fiado.items || []).map((i) => `<div class="row"><span>${esc(i.date.slice(8) + "/" + i.date.slice(5, 7))} · ${esc(i.what)}</span><span>${brl(i.total)}</span></div>`).join("")}
-      <p class="note">${isCard ? "Como seu plano é no cartão, o pendurado é pago à parte, na barbearia." : "O pendurado vai junto no Pix do plano do dia 8."}</p></div>` : "";
+      <p class="note">${isCard ? "Como seu plano é no cartão, esse valor é pago à parte, na barbearia." : "Esse valor vai junto no Pix do plano do dia 8."}</p></div>` : "";
     return `<div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
       <div class="card"><div class="label">Clube de assinatura</div><h2 style="margin-top:4px">Corte o mês todo por um valor fixo</h2>
       ${CONFIG.plans.map((p) => `<div class="row"><span>${esc(p.name)}</span><span>${brl(p.price)} / mês</span></div>`).join("")}
@@ -324,13 +324,13 @@ function renderClient(me) {
     const red = ["atrasado", "pausado"].includes(s.state);
     const deps = me.dependents || [];
     const payBtn = me.payTotal
-      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(me.payTotal)}${s.payCycle ? ` (${esc(s.payCycleLabel)})` : ""}</button>${me.payTotal !== (s.payCycle ? u.price : 0) ? `<p class="note">Inclui ${[deps.some((d) => d.payCycle) ? "a mensalidade dos seus dependentes" : "", me.fiado?.balance ? `o que você pendurou na barbearia (${brl(me.fiado.balance)})` : ""].filter(Boolean).join(" e ")}.</p>` : ""}
+      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(me.payTotal)}${s.payCycle ? ` (${esc(s.payCycleLabel)})` : ""}</button>${me.payTotal !== (s.payCycle ? u.price : 0) ? `<p class="note">Inclui ${[deps.some((d) => d.payCycle) ? "a mensalidade dos seus dependentes" : "", me.fiado?.balance ? `o que ficou para pagar junto com o plano (${brl(me.fiado.balance)})` : ""].filter(Boolean).join(" e ")}.</p>` : ""}
          <p class="note">Abre o pagamento seguro da InfinitePay (Pix ou cartão). A confirmação chega sozinha no app.</p>`
       : "";
     const fi = me.fiado && (me.fiado.enabled || me.fiado.balance) ? `<div class="card"><div class="label">Minha conta na barbearia</div>
-      <div class="row"><span>Pendurado</span><b>${brl(me.fiado.balance)}</b></div><div class="row"><span>Limite</span><span>${brl(me.fiado.limit)}</span></div>
+      <div class="row"><span>Para pagar junto com o plano</span><b>${brl(me.fiado.balance)}</b></div><div class="row"><span>Limite</span><span>${brl(me.fiado.limit)}</span></div>
       ${(me.fiado.items || []).map((i) => `<div class="row"><span>${esc(i.date.slice(8) + "/" + i.date.slice(5, 7))} · ${esc(i.what)}</span><span>${brl(i.total)}</span></div>`).join("")}
-      <p class="note">${isCard ? "Como seu plano é no cartão, o pendurado é pago à parte, na barbearia." : "O pendurado vai junto no Pix do plano do dia 8."}</p></div>` : "";
+      <p class="note">${isCard ? "Como seu plano é no cartão, esse valor é pago à parte, na barbearia." : "Esse valor vai junto no Pix do plano do dia 8."}</p></div>` : "";
     return `<div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
     ${s.warn ? `<div class="alert ${red ? "red" : ""}">${esc(s.warn)}</div>` : ""}
     <div class="card">
@@ -412,7 +412,7 @@ async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
-  ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
+  ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar pontos da fase de teste"]]],
 ];
@@ -498,7 +498,7 @@ function ownerAlerts() {
   const rr = d.resetRequests || [], nt = d.notices || [], rf = d.refunds || [];
   bindOwnerAlerts();
   const bToday = (d.birthdays || []).filter((x) => x.inDays === 0);
-  const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>Fiado a receber: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} possível${d.duplicates.length === 1 ? "" : "is"} cadastro${d.duplicates.length === 1 ? "" : "s"} repetido${d.duplicates.length === 1 ? "" : "s"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
+  const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>A receber junto com o plano: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} possível${d.duplicates.length === 1 ? "" : "is"} cadastro${d.duplicates.length === 1 ? "" : "s"} repetido${d.duplicates.length === 1 ? "" : "s"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
   return `${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
     <p style="margin:4px 0 8px;font-size:14px">O cliente cancelou a tempo e escolheu o dinheiro de volta. Faça o estorno no app da InfinitePay (ou na Conta Web) e depois toque em “Já devolvi”.</p>
     ${rf.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="flex:1;min-width:160px">${esc(r.name)} · <b>${brl(r.amount)}</b> <small>(${esc(r.method === "cartao" || r.method === "credit_card" ? "cartão" : "Pix")}, ${fmtDate(r.at)})</small></span>

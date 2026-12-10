@@ -13,7 +13,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
   const perms = owner ? {} : ((await U.api("GET", "/agenda/info").catch(() => ({}))).perms || {});
   // dono escolhe quem vendeu: um barbeiro (comissão para ele) ou a barbearia (sem comissão)
   const team = owner ? (await U.api("GET", "/admin/team").catch(() => ({ team: [] }))).team.filter((t) => t.active !== false && (t.role === "barbeiro" || t.barber !== false)) : [];
-  const st = { seller: owner ? (preSeller || "casa") : null, cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null, cat: "todas" };
+  const st = { seller: owner ? (preSeller || "casa") : null, cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: buyerPre?.payPlan ? "fiado" : "agora", method: "pix", fiado: null, cat: "todas" };
   // cliente na cadeira agora (se houver)
   if (!buyerPre) {
     try {
@@ -30,7 +30,8 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
   const earnTot = () => Object.entries(st.cart).reduce((a, [id, q]) => a + q * (products.find((p) => p.id === id)?.earn || 0), 0);
   const draw = () => {
     const tot = total();
-    const canFiado = st.fiado && st.fiado.enabled && st.fiado.balance + tot <= st.fiado.limit;
+    const chosePlan = !!(buyerPre?.payPlan && st.buyer?.apptId === buyerPre.apptId);
+    const canFiado = chosePlan || (st.fiado && st.fiado.enabled && st.fiado.balance + tot <= st.fiado.limit);
     if (st.pay === "fiado" && !canFiado) st.pay = "agora";
     el.innerHTML = `<h2 style="margin:4px 0 12px">Registrar venda</h2>
       ${products.length ? "" : `<div class="alert">Nenhum produto cadastrado. O dono cadastra em Ajustes › Produtos e estoque.</div>`}
@@ -42,8 +43,8 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
         ${buyerPre ? `<button type="button" class="chip" data-m="cliente">${U.esc(buyerPre.name)}</button>` : `<button type="button" class="chip ${st.mode === "cliente" ? "" : "off"}" data-m="cliente">Outro cliente</button>`}
         <button type="button" class="chip ${st.mode === "nome" ? "" : "off"}" data-m="nome">Sem cadastro (só o nome)</button>
         <button type="button" class="chip ${st.mode === "balcao" ? "" : "off"}" data-m="balcao">Não é cliente</button></div>
-        ${st.mode === "nome" ? `<input id="bn" placeholder="Nome de quem consumiu" autocomplete="off" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.walkName || "")}"><p class="note" style="margin:6px 0 0">Fica na lista de vendas com o nome. Sem cadastro não junta pontos nem pode pendurar.</p>` : ""}
-        ${st.buyer && !st.buyer.id && st.mode !== "nome" ? `<p class="note" style="margin:6px 0 0">Cliente sem cadastro: não junta pontos nem pode pendurar.</p>` : ""}
+        ${st.mode === "nome" ? `<input id="bn" placeholder="Nome de quem consumiu" autocomplete="off" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.walkName || "")}"><p class="note" style="margin:6px 0 0">Fica na lista de vendas com o nome. Sem cadastro não junta pontos nem paga junto com o plano.</p>` : ""}
+        ${st.buyer && !st.buyer.id && st.mode !== "nome" ? `<p class="note" style="margin:6px 0 0">Cliente sem cadastro: não junta pontos nem paga junto com o plano.</p>` : ""}
         ${st.mode === "cliente" && !buyerPre ? `<input id="bq" placeholder="Nome ou final do celular" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.q || "")}"><div id="bres" class="pick-list"></div>
           ${st.buyer ? `<div class="picked" style="margin-top:6px"><div><b>${U.esc(st.buyer.name)}</b></div></div>` : ""}` : ""}</div>
       <div class="step"><div class="step-h">O quê?</div>${catBar(categories, products, st.cat)}${products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(byCat(products, st.cat)).map((p) => {
@@ -55,8 +56,8 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
         ${earnTot() && showEarn() ? `<div class="row" style="border:0;padding-top:0"><span>${owner ? `Comissão de ${U.esc(sellerName())}` : "Sua comissão nesta venda"}</span><b style="color:var(--green)">${U.brl(earnTot())}</b></div>` : ""}
         <div class="pay-opts">
           <label class="pay-opt ${st.pay === "agora" ? "on" : ""}"><input type="radio" name="pay" value="agora" ${st.pay === "agora" ? "checked" : ""}><span><b>Pago agora</b><small><select id="pm">${Object.entries(PAY).map(([k, v]) => `<option value="${k}" ${st.method === k ? "selected" : ""}>${v}</option>`).join("")}</select></small></span></label>
-          ${st.buyer?.id && perms.fiado !== false ? `<label class="pay-opt ${st.pay === "fiado" ? "on" : ""}" style="${canFiado ? "" : "opacity:.45"}"><input type="radio" name="pay" value="fiado" ${st.pay === "fiado" ? "checked" : ""} ${canFiado ? "" : "disabled"}><span><b>Pendurar na conta</b>
-            <small>${!st.fiado?.enabled ? (st.fiado?.blocked ? "Conta atrasada: não pode pendurar até pagar." : "Este cliente paga na hora. Quem libera o fiado é o dono.") : canFiado ? `Já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.` : `Passa do limite: já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.`}</small></span></label>` : ""}
+          ${st.buyer?.id && (chosePlan || perms.fiado !== false) ? `<label class="pay-opt ${st.pay === "fiado" ? "on" : ""}" style="${canFiado ? "" : "opacity:.45"}"><input type="radio" name="pay" value="fiado" ${st.pay === "fiado" ? "checked" : ""} ${canFiado ? "" : "disabled"}><span><b>Pagar junto com o plano</b>
+            <small>${chosePlan ? "O cliente escolheu no app." : !st.fiado?.enabled ? (st.fiado?.blocked ? "Conta atrasada: só paga na hora até acertar." : "Este cliente paga na hora. Quem libera é o dono.") : canFiado ? `Já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.` : `Passa do limite: já deve ${U.brl(st.fiado.balance)} de ${U.brl(st.fiado.limit)}.`}</small></span></label>` : ""}
         </div><button class="btn block" id="go" style="margin-top:12px" ${st.mode ? "" : "disabled"}>${st.mode ? "Registrar venda" : "Escolha para quem"}</button></div>` : ""}`;
     el.querySelectorAll("[data-m]").forEach((b) => (b.onclick = async () => {
       st.mode = b.dataset.m;
@@ -88,7 +89,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
       go.disabled = true;
       try {
         await U.api("POST", "/staff/sales", { items: Object.entries(st.cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })), buyerId: st.buyer?.id || null, buyerName: st.mode === "nome" ? st.walkName.trim() : !st.buyer?.id && st.buyer?.name ? st.buyer.name : undefined, sellerId: st.seller || undefined, pay: st.pay, method: st.method, apptId: st.buyer?.apptId || null });
-        U.toast(st.pay === "fiado" ? "Venda pendurada na conta." : "Venda registrada.");
+        U.toast(st.pay === "fiado" ? "Venda vai junto com o plano do cliente." : "Venda registrada.");
         if (onDone) return onDone();
         sellPage(el, me);
       } catch (e) { U.toast(e.message); go.disabled = false; }

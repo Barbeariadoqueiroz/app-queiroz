@@ -229,9 +229,9 @@ async function ownerMoney(el) {
         <div class="two"><label>Nota mínima do mês<input id="minr" inputmode="decimal" value="${String(m.goals.minRating).replace(".", ",")}"></label>
           <label>Por cliente novo que assinou (R$)<input id="nsb" inputmode="decimal" value="${reais(m.goals.newSubBonus)}"></label></div>
       </div></div>
-      <div class="card"><div class="label">Fiado</div><div class="form" style="margin-top:8px">
+      <div class="card"><div class="label">Pagar junto com o plano</div><div class="form" style="margin-top:8px">
         <label>Limite padrão por cliente (R$)<input id="fdl" inputmode="decimal" value="${reais(m.fiadoDefaultLimit)}"></label>
-        <div class="hint">O fiado só vale para quem você liberar na ficha do cliente. Cada um pode ter um limite próprio.</div>
+        <div class="hint">Só vale para quem você liberar na ficha do cliente. Cada um pode ter um limite próprio.</div>
       </div></div>
       <button class="btn" id="save">Salvar</button>`;
     const tiers = () => [...el.querySelectorAll(".tier")].map((r) => ({ n: Number(r.querySelector("[data-t=n]").value), bonus: cents(r.querySelector("[data-t=bonus]").value) || 0 }));
@@ -257,7 +257,7 @@ async function ownerSales(el) {
   const lastDay = (m) => { const [y, mo] = m.split("-").map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); };
   const presets = { hoje: ["Hoje", t, t], mes: ["Este mês", `${ym}-01`, t], ant: ["Mês passado", `${prevM}-01`, lastDay(prevM)] };
   const st = { p: "mes", from: presets.mes[1], to: presets.mes[2], kind: "tudo" };
-  const PAYN = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão", fiado: "Pendurado (fiado)" };
+  const PAYN = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão", fiado: "Junto com o plano" };
   const load = async () => {
     el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2><div class="loading">Carregando…</div>`;
     let r; try { r = await U.api("GET", `/admin/sales?from=${st.from}&to=${st.to}`); } catch (e) { el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2><div class="alert red">${U.esc(e.message)}</div>`; return; }
@@ -298,7 +298,7 @@ async function ownerSales(el) {
       ${st.p === "livre" ? `<div class="card"><div class="form"><div class="two"><label>De<input type="date" id="sf" value="${st.from}"></label><label>Até<input type="date" id="st" value="${st.to}"></label></div></div></div>` : ""}
       <div class="chips-pick" style="margin-bottom:12px">${[["tudo", "Tudo"], ["bebida", "Geladeira (todas as bebidas)"], ...cats.filter((c) => r.products.some((p) => p.cat === c.id)).map((c) => [c.id, c.name])].filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i).map(([k, v]) => `<button class="chip ${st.kind === k ? "" : "off"}" data-k="${k}">${v}</button>`).join("")}</div>
       <div class="tiles">${tile(U.brl(tot), "Faturamento (vendido)")}${tile(U.brl(cost), "Custo do que saiu")}${tile(U.brl(comm), "Comissão da equipe")}${tile(U.brl(lucro), "Lucro da casa", lucro < 0 ? "red" : "")}
-        ${tile(U.brl(buy), "Compras de estoque (saída de dinheiro)")}${tile(U.brl(fiado), "Pendurado (ainda a receber)", fiado ? "red" : "")}</div>
+        ${tile(U.brl(buy), "Compras de estoque (saída de dinheiro)")}${tile(U.brl(fiado), "Junto com o plano (a receber)", fiado ? "red" : "")}</div>
       <div class="card"><div class="label">Entradas e saídas de dinheiro no período</div>
         <div class="row"><span>Entrou (vendas pagas)</span><b>${U.brl(tot - fiado)}</b></div>
         <div class="row"><span>Saiu: compras de estoque</span><b>− ${U.brl(buy)}</b></div>
@@ -309,7 +309,7 @@ async function ownerSales(el) {
       ${byProd.size ? `<div class="card"><div class="label">Por produto</div>${[...byProd.entries()].sort((a, b) => b[1].v - a[1].v).map(([id, x]) => `<div class="row" style="align-items:flex-start"><span><b>${U.esc(x.name)}</b><br><small>Vendeu ${x.q} un.${x.inQ ? ` · entrou ${x.inQ} un. (${U.brl(x.inV)})` : ""}${stockOf(id) !== null && stockOf(id) !== undefined ? ` · estoque agora: ${stockOf(id)}` : ""}</small></span><span style="text-align:right"><b>${U.brl(x.v)}</b><br><small>lucro ${U.brl(x.lucro)}</small></span></div>`).join("")}</div>` : ""}
       ${byBarber.size ? `<div class="card"><div class="label">Por quem vendeu</div>${[...byBarber].map(([n, v]) => `<div class="row"><span>${U.esc(n)}</span><b>${U.brl(v)}</b></div>`).join("")}</div>` : ""}
       ${moves.length ? `<div class="card"><div class="label">Entradas e ajustes de estoque</div>${moves.map((m) => `<div class="row"><span>${d2(m.date)} · ${U.esc(m.name)} <small>${m.type === "entrada" ? `+${m.qty} un.` : `ajuste ${m.qty} un.`}</small></span><b>${m.type === "entrada" ? U.brl(m.total) : "—"}</b></div>`).join("")}</div>` : ""}
-      <div class="label" style="margin:14px 0 6px">Vendas (${shown.length})</div><p class="note" style="margin:0 0 6px">Lançou errado ou repetido? Toque em "Desfazer venda": o estoque volta e sai do balanço, da comissão, do fiado e dos pontos.</p>
+      <div class="label" style="margin:14px 0 6px">Vendas (${shown.length})</div><p class="note" style="margin:0 0 6px">Lançou errado ou repetido? Toque em "Desfazer venda": o estoque volta e sai do balanço, da comissão, do que ia junto com o plano e dos pontos.</p>
       <div class="list">${shown.map((s) => `<div class="row" style="padding:10px 14px"><span>${d2(s.date)} ${s.time} · ${U.esc(s.buyerName)} · ${s.items.filter((i) => okKind(kindOf(i.id))).map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} <small>(${U.esc(s.barberName)}${s.pay === "fiado" ? ", fiado" : s.method ? `, ${PAYN[s.method] || s.method}` : ""})</small><br><button type="button" class="btn small ghost" data-undo="${s.date}/${s.id}" style="margin-top:6px">Desfazer venda</button></span><b>${U.brl(s.total)}</b></div>`).join("") || `<div class="empty">Nenhuma venda nesse período.</div>`}</div>`;
     el.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { st.p = b.dataset.p; if (presets[st.p]) { st.from = presets[st.p][1]; st.to = presets[st.p][2]; } load(); }));
     el.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { st.kind = b.dataset.k; load(); }));
@@ -379,28 +379,28 @@ async function clientFiado(c, el, refresh) {
   const f = c.fiado || { enabled: false, limit: null, balance: 0 };
   const ms = f.limit === null ? await U.api("GET", "/admin/money-settings").catch(() => ({ fiadoDefaultLimit: 3000 })) : null;
   const limit = f.limit ?? ms.fiadoDefaultLimit;
-  el.innerHTML = `<div class="card" style="margin-top:12px"><div class="label">Conta na barbearia (fiado)</div>
-    <label class="check" style="margin-top:8px"><input type="checkbox" id="fon" ${f.enabled ? "checked" : ""}> Pode pendurar bebida e produto</label>
+  el.innerHTML = `<div class="card" style="margin-top:12px"><div class="label">Pagar junto com o plano</div>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="fon" ${f.enabled ? "checked" : ""}> Pode deixar bebida e produto para pagar junto com o plano</label>
     <div class="toolbar" style="margin:8px 0 0"><span>Limite:</span><button class="btn small ghost" data-l="-1000">−</button><b id="fl">${U.brl(limit)}</b><button class="btn small ghost" data-l="1000">+</button></div>
     <div class="row" style="margin-top:8px"><span>Deve agora</span><b style="${f.balance ? "color:var(--red)" : ""}">${U.brl(f.balance || 0)}</b></div>
     ${f.balance ? `<button class="btn small" id="fpaid">Recebi (zerar)</button>` : ""}
-    <p class="note">O pendurado vai junto no Pix do plano do dia 8. Sem pagar até o dia 11, a partir do dia 12 não pendura mais.</p></div>`;
+    <p class="note">Vai junto no Pix do plano do dia 8. Sem pagar até o dia 11, a partir do dia 12 só paga na hora.</p></div>`;
   let lim = limit;
   const save = async (body) => { try { await U.api("PUT", `/admin/fiado/${c.id}`, body); } catch (e) { U.toast(e.message); } };
-  el.querySelector("#fon").onchange = async (e) => { await save({ enabled: e.target.checked, limit: lim }); c.fiado = { ...f, enabled: e.target.checked, limit: lim }; U.toast(e.target.checked ? "Fiado liberado." : "Fiado desligado."); };
+  el.querySelector("#fon").onchange = async (e) => { await save({ enabled: e.target.checked, limit: lim }); c.fiado = { ...f, enabled: e.target.checked, limit: lim }; U.toast(e.target.checked ? "Liberado." : "Desligado."); };
   el.querySelectorAll("[data-l]").forEach((b) => (b.onclick = async () => { lim = Math.max(0, lim + Number(b.dataset.l)); el.querySelector("#fl").textContent = U.brl(lim); await save({ limit: lim }); c.fiado = { ...f, limit: lim }; }));
   const fp = el.querySelector("#fpaid");
-  if (fp) fp.onclick = async () => { if (fp.dataset.c !== "1") { fp.dataset.c = "1"; fp.textContent = `Confirmar: recebi ${U.brl(f.balance)}`; return; } try { await U.api("POST", `/admin/fiado/${c.id}/paid`); U.toast("Fiado zerado."); refresh && refresh(); } catch (e) { U.toast(e.message); } };
+  if (fp) fp.onclick = async () => { if (fp.dataset.c !== "1") { fp.dataset.c = "1"; fp.textContent = `Confirmar: recebi ${U.brl(f.balance)}`; return; } try { await U.api("POST", `/admin/fiado/${c.id}/paid`); U.toast("Zerado."); refresh && refresh(); } catch (e) { U.toast(e.message); } };
 }
 
 // ---------- Aniversariantes, possíveis duplicados e fiado a receber ----------
 function ownerPeople(el, data, openClient) {
   const b = data.birthdays || [], dup = data.duplicates || [], fo = data.fiadoOpen || [];
-  el.innerHTML = `<h2 class="page-h">Aniversários, fiado e repetidos</h2>
+  el.innerHTML = `<h2 class="page-h">Aniversários, a receber e repetidos</h2>
     <div class="card"><div class="label">Aniversariantes dos próximos 7 dias</div>
       ${b.map((x) => `<div class="row"><span>${x.inDays === 0 ? "<b>Hoje</b>" : x.inDays === 1 ? "Amanhã" : x.date} · ${U.esc(x.name)}${x.of ? ` <small>(dependente de ${U.esc(x.of.split(" ")[0])})</small>` : ""} · ${x.age} anos</span><button class="btn small ghost" data-open="${x.id}">Abrir ficha</button></div>`).join("") || `<p class="note">Ninguém faz aniversário nesta semana.</p>`}
       <p class="note">Para dar os pontos de presente, abra a ficha e use "Dar pontos".</p></div>
-    <div class="card"><div class="label">Fiado a receber</div>
+    <div class="card"><div class="label">A receber junto com o plano</div>
       ${fo.map((x) => `<div class="row"><span>${U.esc(x.name)} <small>(limite ${U.brl(x.limit)})</small></span><span><b style="color:var(--red)">${U.brl(x.balance)}</b> <button class="btn small ghost" data-open="${x.id}">Abrir</button></span></div>`).join("") || `<p class="note">Ninguém está devendo.</p>`}
       ${fo.length ? `<div class="row total"><span>Total</span><b>${U.brl(data.fiadoTotal)}</b></div>` : ""}</div>
     <div class="card"><div class="label">Possíveis cadastros repetidos</div>

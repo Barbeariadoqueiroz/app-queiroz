@@ -132,11 +132,11 @@ async function ownerOrders(el) {
     <div class="note" style="margin:2px 0 8px">${dt(o.at)}${o.note ? ` · “${U.esc(o.note)}”` : ""}</div>
     ${o.items.map((i) => `<div class="row"><span>${i.qty}× ${U.esc(i.name)}</span><span>${U.brl(i.price * i.qty)}</span></div>`).join("")}
     ${o.couponOff ? `<div class="row"><span>🎟️ ${U.esc(o.couponLabel || "Cupom")}</span><span>− ${U.brl(o.couponOff)}</span></div>` : ""}
-    <div class="row total"><span>Cobrar na entrega</span><span>${U.brl(o.total)}</span></div>
+    <div class="row total"><span>${o.payPlan ? "Vai junto com o plano" : "Cobrar na entrega"}</span><span>${U.brl(o.total)}</span></div>
     ${o.status === "novo" || o.status === "separado" ? `<div class="toolbar" style="margin:8px 0 0">
       ${o.status === "novo" ? `<button class="btn small ghost" data-st="separado" data-id="${o.id}">Separei (avisar cliente)</button>` : ""}
-      <select data-m="${o.id}" style="max-width:130px"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="cartao">Cartão</option></select>
-      <button class="btn small" data-st="entregue" data-id="${o.id}">Entreguei e recebi</button>
+      ${o.payPlan ? "" : `<select data-m="${o.id}" style="max-width:130px"><option value="dinheiro">Dinheiro</option><option value="pix">Pix</option><option value="cartao">Cartão</option></select>`}
+      <button class="btn small" data-st="entregue" data-id="${o.id}">${o.payPlan ? "Entreguei" : "Entreguei e recebi"}</button>
       <button class="btn small ghost" data-st="cancelado" data-id="${o.id}">Cancelar</button>
       ${o.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="${U.wa(o.phone, `Oi, ${o.name.split(" ")[0]}! Sobre o seu pedido no app: `)}">WhatsApp</a>` : ""}</div>` : ""}</div>`;
   el.innerHTML = `<h2 class="page-h">Pedidos da loja</h2>
