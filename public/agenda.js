@@ -106,11 +106,16 @@ function apptSheet(a, redraw, { ownerMode }) {
     acts.push(btn("finish", "Finalizar atendimento"));
     acts.push(btn("undo", "Desfazer início", "ghost"));
   } else if (a.status === "falta" || (a.status === "atendido" && !a.registeredLater)) acts.push(btn("undo", a.status === "falta" ? "Desfazer falta" : "Desfazer finalizar", "ghost"));
+  // Pendurar no fiado: só o dono (ou barbeiro que o dono liberou), cliente com cadastro e com valor a pagar
+  const canFiado = (ownerMode || S.info?.perms?.fiadoAtend) && a.clientId && !a.fiado && !a.paid && (a.toPay ?? a.price) > 0;
+  if (canFiado && ["marcado", "em_atendimento"].includes(a.status)) acts.push(btn("finishFiado", "Finalizar e pendurar no fiado", "ghost"));
+  if (canFiado && a.status === "atendido") acts.push(btn("fiado", "Pendurar no fiado", "ghost"));
   const sh = U.openSheet(a.clientName, `
     <div class="card">
       <div class="plan-head"><div><div class="label">${U.esc(dShort(a.date))} · ${a.start} às ${a.end}</div><h3 style="margin-top:4px">${U.esc(a.serviceNames)}</h3></div>${stChip(a.status)}</div>
       <div class="row"><span>Barbeiro</span><span>${U.esc(a.barberName)}</span></div>
       <div class="row"><span>Pagamento</span><span>${PAY[a.payment]}${a.payment !== "plano" ? ` · ${U.brl(a.price)}` : ""}${a.troco ? ` · troco p/ ${U.esc(a.troco)}` : ""}</span></div>
+      ${a.fiado ? `<div class="row"><span>Fiado</span><span><b>Pendurado ${U.brl(a.fiado.amount)}</b> (${U.esc(a.fiado.by || "")})</span></div>` : ""}
       ${a.startedAt ? `<div class="row"><span>Começou</span><span>${new Date(a.startedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}</span></div>` : ""}
       ${a.durationMin ? `<div class="row"><span>Duração</span><span>${a.durationMin} min</span></div>` : ""}
       ${a.note ? `<div class="row"><span>Obs.</span><span>${U.esc(a.note)}</span></div>` : ""}
@@ -139,8 +144,9 @@ function apptSheet(a, redraw, { ownerMode }) {
     if ((act === "cancel" || act === "noshow") && b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = act === "cancel" ? "Toque de novo para cancelar" : "Toque de novo para marcar a falta"; return; }
     b.disabled = true;
     try {
-      const r = await U.api("POST", `/agenda/appts/${a.date}/${a.id}/${act}`, {});
-      U.toast({ start: "Atendimento iniciado.", finish: "Atendimento finalizado.", noshow: "Falta registrada.", cancel: "Horário cancelado.", undo: "Desfeito." }[act]);
+      if ((act === "fiado" || act === "finishFiado") && b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.disabled = false; b.textContent = `Toque de novo: pendurar ${U.brl(a.toPay ?? a.price)} na conta de ${a.clientName.split(" ")[0]}`; return; }
+      const r = await U.api("POST", `/agenda/appts/${a.date}/${a.id}/${act === "finishFiado" ? "finish" : act}`, act === "finishFiado" ? { fiado: true } : {});
+      U.toast({ start: "Atendimento iniciado.", finish: "Atendimento finalizado.", finishFiado: "Finalizado e pendurado no fiado.", fiado: "Pendurado no fiado do cliente.", noshow: "Falta registrada.", cancel: "Horário cancelado.", undo: "Desfeito." }[act]);
       await redraw();
       if (act === "start") apptSheet(r.appt, redraw, { ownerMode }); else U.closeSheet();
     } catch (e) { U.toast(e.message); b.disabled = false; }
@@ -677,8 +683,9 @@ async function noticePage(shell, id) {
 async function ownerPerms(el) {
   clearInterval(S.timer); S.mount = null;
   const [cfg, info] = await Promise.all([U.api("GET", "/admin/agenda-settings"), U.api("GET", "/agenda/info")]);
-  const perms = { ...info.perms };
+  const perms = { ...info.perms }; delete perms.fiadoAtend;
   let hours = !!cfg.barberEditsHours;
+  const fiadoB = new Set(info.fiadoAtendBarbers || cfg.fiadoAtendBarbers || []);
   const draw = () => {
     el.innerHTML = `<h2 class="page-h">Permissões do barbeiro</h2>
       <p class="note" style="margin-top:0">O que o barbeiro pode fazer no app dele. Desligou aqui, o botão some no celular dele (e o app também recusa). Vale para todos os barbeiros. Você, como dono, continua podendo tudo.</p>
@@ -686,12 +693,16 @@ async function ownerPerms(el) {
         ${Object.entries(info.permLabels).map(([k, v]) => `<label class="check"><input type="checkbox" data-p="${k}" ${perms[k] ? "checked" : ""}> ${U.esc(v)}</label>`).join("")}
         <label class="check"><input type="checkbox" id="ph" ${hours ? "checked" : ""}> Ajustar o próprio horário de trabalho (você recebe aviso)</label>
       </div></div>
+      <div class="card"><div class="label">Pendurar atendimento no fiado</div>
+        <p class="note" style="margin:6px 0 8px">Quando o cliente diz que paga depois, quem fecha o horário pode pendurar o valor na conta dele (vai junto no Pix do plano). Por padrão só você pode. Marque os barbeiros que também podem.</p>
+        <div class="form">${info.barbers.length ? info.barbers.map((b) => `<label class="check"><input type="checkbox" data-fb="${b.id}" ${fiadoB.has(b.id) ? "checked" : ""}> ${U.esc(b.name)}</label>`).join("") : `<p class="note">Nenhum barbeiro na equipe.</p>`}</div></div>
       <p class="note">Sempre bloqueado para o barbeiro: ver faturamento, comissão dos colegas, valores que cada cliente paga, mudar preços e serviços, mexer em planos e pagamentos.</p>
       <button class="btn block" id="psave">Salvar permissões</button>`;
     el.querySelectorAll("[data-p]").forEach((x) => (x.onchange = () => { perms[x.dataset.p] = x.checked; }));
     el.querySelector("#ph").onchange = (e) => { hours = e.target.checked; };
+    el.querySelectorAll("[data-fb]").forEach((x) => (x.onchange = () => { x.checked ? fiadoB.add(x.dataset.fb) : fiadoB.delete(x.dataset.fb); }));
     el.querySelector("#psave").onclick = async () => {
-      try { await U.api("PUT", "/admin/agenda-settings", { perms, barberEditsHours: hours }); U.toast("Permissões salvas. O barbeiro vê a mudança ao abrir o app."); } catch (e) { U.toast(e.message); }
+      try { await U.api("PUT", "/admin/agenda-settings", { perms, barberEditsHours: hours, fiadoAtendBarbers: [...fiadoB] }); U.toast("Permissões salvas. O barbeiro vê a mudança ao abrir o app."); } catch (e) { U.toast(e.message); }
     };
   };
   draw();
