@@ -528,7 +528,7 @@ async function ownerTeam(el) {
       <div class="list">${r.team.length ? r.team.map((b) => `<button class="item" data-b="${b.id}"><div class="who"><b>${U.esc(b.name)}${b.role === "dono" ? " (você)" : ""}</b>
         <small>${U.esc(b.phoneLabel)} · ${[1, 2, 3, 4, 5, 6, 0].filter((d) => b.hours[d]).map((d) => WD3[d]).join(", ") || "sem dias"}${b.role === "barbeiro" && !b.hasPin ? " · ainda não entrou no app" : ""}</small></div>
         ${b.active ? "" : `<span class="chip off">Desativado</span>`}</button>`).join("") : `<div class="empty">Nenhum barbeiro cadastrado.</div>`}</div>
-      <p class="note">O barbeiro entra com o celular e um código de 4 números, pelo link que você manda no WhatsApp. Ele vê só a agenda dele; nada de faturamento.</p>`;
+      <p class="note">O barbeiro entra com o celular e um código de 6 números, pelo link que você manda no WhatsApp. Ele vê só a agenda dele; nada de faturamento.</p>`;
     el.querySelector("#blkT").onclick = async () => { await loadInfo(true); if (!S.info.barbers.length) return U.toast("Cadastre um barbeiro primeiro."); blockSheet(async () => {}, { ownerMode: true }); };
     el.querySelector("#ownerB").onchange = async (e) => { try { await U.api("POST", "/admin/team/me", { barber: e.target.checked }); U.toast("Salvo."); draw(); } catch (err) { U.toast(err.message); } };
     el.querySelector("#newB").onclick = () => barberSheet(null, draw);

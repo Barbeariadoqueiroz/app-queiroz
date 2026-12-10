@@ -139,7 +139,7 @@ function renderLogin(errorMsg = "") {
     <form id="f" novalidate>
       ${errorMsg ? `<div class="err">${esc(errorMsg)}</div>` : ""}
       <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" required></label>
-      <label>Código de 4 números<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••" required></label>
+      <label>Seu código<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="••••" required></label>
       <button class="btn block" type="submit">Entrar</button>
       ${CONFIG.previewSetup ? `<a class="btn ghost block" href="${esc(CONFIG.previewSetup)}" data-go>Prévia: criar o acesso do dono</a>` : ""}
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -204,8 +204,8 @@ function renderOwnerRecover(phone = "", err = "") {
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
       <label>Seu celular<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" value="${esc(phone)}" required></label>
       <label>Código de recuperação<input name="code" autocapitalize="characters" autocomplete="one-time-code" placeholder="ABCD-1234" required></label>
-      <label>Novo código (4 números)<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
-      <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
+      <label>Novo código (6 números)<input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
+      <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
       <button class="btn block" type="submit">Salvar e entrar</button>
       <a class="link" style="text-align:center" href="/entrar" data-go>Voltar</a>
     </form></section>`;
@@ -213,7 +213,7 @@ function renderOwnerRecover(phone = "", err = "") {
   f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
   f.onsubmit = async (e) => {
     e.preventDefault();
-    if (!/^\d{4}$/.test(f.pin.value)) return renderOwnerRecover(f.phone.value, "O código precisa ter 4 números.");
+    if (!/^\d{6}$/.test(f.pin.value)) return renderOwnerRecover(f.phone.value, "O código precisa ter 6 números.");
     if (f.pin.value !== f.pin2.value) return renderOwnerRecover(f.phone.value, "Os dois códigos não são iguais.");
     try {
       const r = await api("POST", "/forgot/owner", { phone: f.phone.value, code: f.code.value, pin: f.pin.value });
@@ -226,7 +226,7 @@ function renderOwnerRecover(phone = "", err = "") {
 function showRecoveryCodes(codes, after) {
   $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
     <h1>Guarde estes códigos</h1>
-    <p class="sub">Se um dia você esquecer o seu código de 4 números, entra com um destes. Cada um vale uma vez. Tire um print ou anote num lugar seguro. Eles não aparecem de novo.</p>
+    <p class="sub">Se um dia você esquecer o seu código de 6 números, entra com um destes. Cada um vale uma vez. Tire um print ou anote num lugar seguro. Eles não aparecem de novo.</p>
     <div class="help" style="font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.08em;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center">${codes.map((c) => `<span>${esc(c)}</span>`).join("")}</div>
     <div style="width:100%;max-width:360px;display:grid;gap:10px;margin-top:16px">
       <button class="btn block" id="copy" type="button">Copiar códigos</button>
@@ -269,16 +269,18 @@ async function renderAccess(token) {
         <a class="link" style="text-align:center" href="/entrar" data-go>Já tenho código, quero entrar</a></div></section>`;
     return;
   }
+  // dono e barbeiro usam código de 6 números; cliente, 4
+  const N = info.setup || info.role === "dono" || info.role === "barbeiro" ? 6 : 4;
   const draw = (err = "") => {
     $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
       <h1>${info.setup ? "Acesso do dono" : `Olá, ${esc(info.name)}!`}</h1>
-      <p class="sub">${info.setup ? "Cadastre seu nome, celular e um código." : info.needsBirthDate ? "Crie um código de 4 números e informe sua data de nascimento para liberar o app." : "Crie um código de 4 números para entrar no app."}</p>
+      <p class="sub">${info.setup ? "Cadastre seu nome, celular e um código." : info.needsBirthDate ? `Crie um código de ${N} números e informe sua data de nascimento para liberar o app.` : `Crie um código de ${N} números para entrar no app.`}</p>
       <form id="f" novalidate>
         ${err ? `<div class="err">${esc(err)}</div>` : ""}
         ${info.setup ? `<label>Seu nome<input name="name" autocomplete="name" required></label>
         <label>Seu celular com DDD<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" required></label>` : ""}
-        <label>Código (4 números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
-        <label>Repita o código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
+        <label>Código (${N} números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${N}" autocomplete="new-password" required></label>
+        <label>Repita o código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${N}" autocomplete="new-password" required></label>
         ${info.needsBirthDate ? BIRTH_FIELD : ""}
         ${info.termsVersion ? `<label class="check" style="color:var(--head-soft)"><input type="checkbox" name="terms"> <span>Li e aceito os <a href="#" id="seeterms">Termos de Uso e a Política de Privacidade</a></span></label>` : ""}
         <button class="btn block" type="submit">Salvar e entrar</button>
@@ -289,7 +291,7 @@ async function renderAccess(token) {
     const st = document.getElementById("seeterms"); if (st) st.onclick = (e) => { e.preventDefault(); CL.showTermsSheet(); };
     f.onsubmit = async (e) => {
       e.preventDefault();
-      if (!/^\d{4}$/.test(f.pin.value)) return draw("O código precisa ter 4 números.");
+      if (!new RegExp(`^\\d{${N}}$`).test(f.pin.value)) return draw(`O código precisa ter ${N} números.`);
       if (f.pin.value !== f.pin2.value) return draw("Os dois códigos não são iguais.");
       if (f.birth && !/^\d{2}\/\d{2}\/\d{4}$/.test(f.birth.value)) return draw("Informe a data de nascimento (dd/mm/aaaa).");
       if (f.terms && !f.terms.checked) return draw("Para usar o app, aceite os Termos de Uso e a Política de Privacidade.");
@@ -463,7 +465,7 @@ async function renderOwner(me) {
     if (sec === "pessoas") return DD.ownerPeople(el, OWNER.data, (id) => { const c = OWNER.data.clients.find((x) => x.id === id); if (c) clientSheet(c); });
     if (sec === "mensagens") {
       el.innerHTML = `<h2 class="page-h">Mensagens</h2><p class="note">Textos do WhatsApp e dos avisos, com os códigos {cliente}, {valor} e outros.</p><button class="btn" id="msgs">Editar mensagens</button>
-        <h3 style="margin:24px 0 8px">Segurança</h3><p class="note">Seus códigos de recuperação: ${OWNER.data.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>`;
+        <h3 style="margin:24px 0 8px">Segurança</h3>${securityHtml(OWNER.data)}`;
       el.querySelector("#msgs").onclick = messagesSheet;
       bindNewRecovery(el);
       return;
@@ -515,7 +517,33 @@ async function sendReset(id, role) {
   catch (err) { if (w) w.close(); toast(err.message); }
 }
 
+/** Bloco "Segurança" do painel: troca do código, códigos de recuperação e cópia de segurança. */
+function securityHtml(d) {
+  const lb = d.lastBackup;
+  return `${d.pinShort ? `<p class="note" style="color:#c62828;font-weight:700">Seu código de entrada ainda tem 4 números. Troque por um de 6 números: <a href="#" data-pin>trocar agora</a></p>` : ""}
+    <p class="note">Seus códigos de recuperação: ${d.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a> · <a href="#" data-pin>trocar meu código</a></p>
+    <p class="note">Cópia de segurança automática: ${lb ? `última em ${esc(new Date(lb.at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }))} (${lb.count} registros)` : "ainda não rodou (roda todo dia às 3h, só no app publicado)"} · <a href="/api/admin/backup" download>baixar cópia de tudo</a>. Guarde o arquivo fora do Netlify (Drive ou e-mail), de vez em quando.</p>`;
+}
+
+function pinSheet() {
+  const sh = openSheet("Trocar meu código", `<form id="pf" novalidate>
+    <label>Código atual<input name="current" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>
+    <label>Novo código (6 números)<input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
+    <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
+    <p class="note">Os outros aparelhos onde você está logado vão pedir o código novo.</p>
+    <button class="btn block" type="submit">Salvar</button></form>`);
+  const f = sh.querySelector("#pf");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(f.pin.value)) return toast("O código novo precisa ter 6 números.");
+    if (f.pin.value !== f.pin2.value) return toast("Os dois códigos não são iguais.");
+    try { await api("POST", "/me/pin", { current: f.current.value, pin: f.pin.value }); closeSheet(); toast("Código trocado."); await renderOwner(); }
+    catch (err) { toast(err.message); }
+  };
+}
+
 function bindNewRecovery(root) {
+  root.querySelectorAll("[data-pin]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); pinSheet(); }));
   const nrc = root.querySelector("#newrc");
   if (nrc) nrc.onclick = async (e) => {
     e.preventDefault();
@@ -588,7 +616,7 @@ function drawOwner() {
           ${chip(c.status.state)}
         </div>`).join("") : `<div class="empty">${d.clients.length ? "Ninguém neste filtro." : "Nenhum assinante ainda. Comece por “Importar lista” ou “+ Novo assinante”."}</div>`}
     </div>
-    <p class="note">Seus códigos de recuperação: ${d.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>
+    ${securityHtml(d)}
     <p class="note">Cartão: o app considera pago todo mês (a InfinitePay não avisa o app sobre o cartão). Se uma cobrança no cartão falhar, abra o cliente e marque “cartão recusado”.</p>
   </div>`);
 
@@ -617,7 +645,7 @@ function closeSheet() { $sheet.innerHTML = ""; }
 
 /** Link de acesso: copiar (para quem não tem WhatsApp ou para teste) ou mandar no WhatsApp. */
 function accessSheet(r, name) {
-  const sh = openSheet("Link de acesso", `<p style="margin-top:0">Link de ${esc(name.split(" ")[0])} para criar o código de 4 números. Vale por 7 dias.</p>
+  const sh = openSheet("Link de acesso", `<p style="margin-top:0">Link de ${esc(name.split(" ")[0])} para criar o código de acesso. Vale por 7 dias.</p>
     <input id="lk" readonly value="${esc(r.link)}" style="width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;font-size:14px;background:var(--surface);color:var(--ink)">
     <div class="stack" style="margin-top:12px"><button class="btn block" id="cp">Copiar link</button>
     <a class="btn ghost block" target="_blank" rel="noopener" href="${esc(r.whatsapp)}">Mandar no WhatsApp</a></div>
