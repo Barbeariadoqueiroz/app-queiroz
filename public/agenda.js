@@ -121,7 +121,7 @@ function apptSheet(a, redraw, { ownerMode }) {
     ${a.planFlag ? `<div class="alert red">${a.planFlag === "atrasado" ? "PIX ATRASADO: a mensalidade venceu dia 8. Pode atender e lembrar o cliente." : "Plano pausado por falta de pagamento: o corte sai como avulso."}</div>` : ""}
     <div class="stack">${acts.join("")}
       ${["marcado", "em_atendimento"].includes(a.status) && can("trocarServico") ? `<button class="btn ghost block" data-x="svc">Trocar serviço / acrescentar</button>` : ""}
-      ${a.status === "marcado" && (ownerMode || can("transferir")) ? `<button class="btn ghost block" data-x="transfer">${ownerMode ? "Passar para outro barbeiro" : "Pedir para um colega atender"}</button>` : ""}
+      ${(ownerMode ? ["marcado", "aguardando_pagamento", "em_atendimento", "atendido"].includes(a.status) : a.status === "marcado" && can("transferir")) ? `<button class="btn ghost block" data-x="transfer">${ownerMode ? "Trocar barbeiro" : "Pedir para um colega atender"}</button>` : ""}
       ${["em_atendimento", "atendido"].includes(a.status) && U.sellSheet && can("vender") ? `<button class="btn ghost block" data-x="sell">Registrar venda para este cliente</button>` : ""}
       ${a.clientPhone ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(a.clientPhone, `Olá, ${a.clientName.split(" ")[0]}! `)}">Chamar no WhatsApp</a>` : ""}
     </div>`);
@@ -162,10 +162,10 @@ async function changeServiceSheet(a, redraw) {
 async function transferSheet(a, redraw, ownerMode) {
   const info = await loadInfo();
   const others = info.barbers.filter((b) => b.id !== a.barberId);
-  const sh = U.openSheet(ownerMode ? "Passar para outro barbeiro" : "Pedir para um colega", `<p class="note" style="margin-top:0">${ownerMode ? "A troca é feita na hora." : "O colega recebe o pedido e aceita ou recusa. Se recusar, o cliente continua com você."} O cliente continua no mesmo horário.</p>
+  const sh = U.openSheet(ownerMode ? "Trocar barbeiro" : "Pedir para um colega", `<p class="note" style="margin-top:0">${ownerMode ? (a.status === "atendido" ? "Use para corrigir quem atendeu: a comissão desse atendimento passa para o barbeiro que você escolher." : "A troca é feita na hora e o barbeiro novo recebe um aviso.") : "O colega recebe o pedido e aceita ou recusa. Se recusar, o cliente continua com você."} ${a.status === "atendido" ? "" : "O cliente continua no mesmo horário."}</p>
     <div class="stack">${others.map((b) => `<button class="btn ghost block" data-to="${b.id}">${U.esc(b.name)}</button>`).join("") || `<p class="note">Não tem outro barbeiro na equipe.</p>`}</div>`);
   sh.querySelectorAll("[data-to]").forEach((b) => (b.onclick = async () => {
-    try { const r = await U.api("POST", `/staff/transfer/${a.date}/${a.id}`, { to: b.dataset.to }); U.toast(r.direct ? "Transferido." : "Pedido enviado ao colega."); U.closeSheet(); redraw(); }
+    try { const r = await U.api("POST", `/staff/transfer/${a.date}/${a.id}`, { to: b.dataset.to }); U.toast(r.direct ? "Barbeiro trocado." : "Pedido enviado ao colega."); U.closeSheet(); redraw(); }
     catch (err) { U.toast(err.message); }
   }));
 }

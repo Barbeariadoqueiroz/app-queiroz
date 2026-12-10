@@ -58,7 +58,7 @@ async function renderBook(me, shell) {
   const replaces = q.get("remarcar");
   const old = replaces ? [...mine.upcoming].find((a) => `${a.date}/${a.id}` === replaces) : null;
   if (!BOOK || BOOK.replaces !== replaces) {
-    BOOK = { replaces, dependentId: old?.dependentId || "", services: old ? [...old.services] : [], barberId: old?.barberId || "any", date: null, start: null, slots: null, quote: null, useCredit: true, payment: null, troco: "" };
+    BOOK = { replaces, dependentId: old?.dependentId || "", services: old ? [...old.services] : [], barberId: old?.barberId || "any", date: old && old.date >= info.today ? old.date : null, start: null, slots: null, quote: null, useCredit: true, payment: null, troco: "" };
   }
   const days = [];
   for (let i = 0; i <= Math.min(info.bookAheadDays, 21); i++) days.push(addDays(info.today, i));
@@ -69,7 +69,7 @@ async function renderBook(me, shell) {
     const svcCard = (s) => `<button type="button" class="svc-pick ${B.services.includes(s.id) ? "on" : ""}" data-s="${s.id}">
       ${thumb("svc", s)}<span><b>${U.esc(s.name)}</b><small>${s.dur} min</small></span><span class="pr">${U.brl(s.price)}${Number.isInteger(s.priceSub) ? `<small>assinante ${U.brl(s.priceSub)}</small>` : ""}</span></button>`;
     U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">${old ? "Remarcar horário" : "Agendar horário"}</h2>
-      ${old ? `<div class="alert">Você está mudando o horário de <b>${dLabel(old.date)} às ${old.start}</b>. O antigo é liberado quando você confirmar o novo.</div>` : ""}
+      ${old ? `<div class="alert">Você está mudando o horário de <b>${dLabel(old.date)} às ${old.start}</b>. O antigo é liberado quando você confirmar o novo. Para trocar só o barbeiro, toque em outro barbeiro abaixo e escolha o horário.</div>` : ""}
       ${mine.dependents.length ? `<div class="step"><div class="step-h">Para quem?</div><div class="chips-pick">
         <button type="button" class="chip ${B.dependentId ? "off" : ""}" data-dep="">Para mim</button>
         ${mine.dependents.map((d) => `<button type="button" class="chip ${B.dependentId === d.id ? "" : "off"}" data-dep="${d.id}">${U.esc(d.name.split(" ")[0])}</button>`).join("")}</div></div>` : ""}
@@ -190,7 +190,7 @@ async function renderMine(me, shell) {
       <span class="chip ${{ marcado: "neutral", aguardando_pagamento: "warn", atendido: "ok", em_atendimento: "ok", falta: "warn", cancelado: "off" }[a.status]}">${{ marcado: "Marcado", aguardando_pagamento: "Falta pagar", atendido: "Atendido", em_atendimento: "Na cadeira", falta: "Faltou", cancelado: "Cancelado" }[a.status]}</span></div>
     ${up && a.canChange ? `<div class="toolbar" style="margin:12px 0 0">
       ${a.status === "aguardando_pagamento" ? `<button class="btn small" data-pay="${a.date}/${a.id}">Pagar agora</button>` : ""}
-      ${a.inTime ? `<a class="btn small ghost" href="/app/agendar?remarcar=${a.date}/${a.id}" data-go>Remarcar</a>` : ""}
+      ${a.inTime ? `<a class="btn small ghost" href="/app/agendar?remarcar=${a.date}/${a.id}" data-go>Remarcar ou trocar barbeiro</a>` : ""}
       <button class="btn small danger" data-cancel="${a.date}/${a.id}">Cancelar</button></div>` : ""}
   </div>`;
   U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">Meus horários</h2>
