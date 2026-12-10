@@ -206,8 +206,8 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
   const sh = U.openSheet(title, `<form class="form" id="bf" autocomplete="off">
     ${done ? `<p class="note" style="margin:0">Para um atendimento que já aconteceu e não foi marcado. Entra na comissão, mas não conta no tempo médio.</p>` : ""}
     <div><label>Cliente<input id="cq" placeholder="Digite o nome ou o celular"></label>
-      <div id="cres" class="pick-list"></div>
       <div id="cbtns" class="two" style="margin-top:6px">${can("cadastrar") ? `<button type="button" class="btn small ghost" id="cnew0">+ Cliente novo</button>` : ""}${can("semCadastro") ? `<button type="button" class="btn small ghost" id="cwalk">Sem cadastro (só o nome)</button>` : ""}</div>
+      <div id="cres" class="pick-list" style="max-height:260px;overflow:auto"></div>
       <div id="csel"></div></div>
     <fieldset class="svc"><legend>Serviço</legend>${info.services.map((s) => `<label class="check"><input type="checkbox" name="svc" value="${s.id}"> ${U.esc(s.name)} <small>${s.dur} min · ${U.brl(s.price)}</small></label>`).join("")}</fieldset>
     <div class="two">
@@ -239,24 +239,27 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     }
     sh.querySelector("#trocoL").hidden = f.payment.value !== "dinheiro";
   };
-  let qt;
+  let qt, inline = null; // inline: formulário de cliente novo / sem cadastro aberto (a busca não pode apagar)
   cq.oninput = () => {
-    clearTimeout(qt);
+    clearTimeout(qt); inline = null;
     const term = cq.value.trim();
     if (term.length < 2) { cres.innerHTML = ""; return; }
     cres.innerHTML = `<span class="note">Procurando…</span>`;
     qt = setTimeout(async () => {
       try {
         const { clients } = await U.api("GET", `/agenda/clients?q=${encodeURIComponent(term)}`);
-        if (cq.value.trim() !== term) return;
-        cres.innerHTML = (clients.length ? "" : `<span class="note">Nenhum cliente com esse nome.</span>`) + clients.map((c) => `<button type="button" class="pick" data-c="${c.id}"><b>${U.esc(c.name)}</b><small>${U.esc(c.planName)} · ${U.esc(c.phoneLabel)}</small></button>`).join("")
+        if (cq.value.trim() !== term || inline) return;
+        cres.innerHTML = (clients.length ? `<span class="note">Toque no cliente, ou use os botões acima para quem não tem cadastro.</span>` : `<span class="note">Nenhum cliente com esse nome.</span>`) + clients.map((c) => `<button type="button" class="pick" data-c="${c.id}"><b>${U.esc(c.name)}</b><small>${U.esc(c.planName)} · ${U.esc(c.phoneLabel)}</small></button>`).join("")
+          + (can("semCadastro") ? `<button type="button" class="pick new" id="cwk">Atender “${U.esc(term)}” sem cadastro</button>` : "")
           + (can("cadastrar") ? `<button type="button" class="pick new" id="cnew">+ Cadastrar “${U.esc(term)}” como cliente novo</button>` : "");
         cres.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { st.client = clients.find((c) => c.id === b.dataset.c); drawClient(); }));
         const cn = cres.querySelector("#cnew"); if (cn) cn.onclick = () => newClientInline(term);
+        const ck = cres.querySelector("#cwk"); if (ck) ck.onclick = () => walkinInline(term);
       } catch (e) { cres.innerHTML = ""; U.toast(e.message); }
     }, 250);
   };
   const newClientInline = (name) => {
+    clearTimeout(qt); inline = "novo";
     cbtns.hidden = true;
     cres.innerHTML = `<div class="card" style="margin:8px 0"><div class="form">
       <p class="note" style="margin:0">Já procurou pelo nome? Assim não fica cadastro repetido. Se a pessoa não tem celular, deixe em branco.</p>
@@ -272,6 +275,7 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     cres.querySelector("#nn").focus();
   };
   const walkinInline = (name) => {
+    clearTimeout(qt); inline = "walk";
     cbtns.hidden = true;
     cres.innerHTML = `<div class="card" style="margin:8px 0"><div class="form">
       <p class="note" style="margin:0">Para quem não quer cadastro. O horário fica na agenda e conta na comissão, mas não cria ficha, não ganha pontos e não recebe avisos.</p>

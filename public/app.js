@@ -1,6 +1,6 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=11";
+import { initAgenda } from "/agenda.js?v=12";
 import { initCliente } from "/cliente.js?v=7";
 import { initDonoExtras } from "/dono-extras.js?v=3";
 import { initBarbeiro } from "/barbeiro.js?v=6";
