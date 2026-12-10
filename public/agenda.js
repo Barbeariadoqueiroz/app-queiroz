@@ -122,7 +122,7 @@ function apptSheet(a, redraw, { ownerMode }) {
     <div class="stack">${acts.join("")}
       ${["marcado", "em_atendimento"].includes(a.status) && can("trocarServico") ? `<button class="btn ghost block" data-x="svc">Trocar serviço / acrescentar</button>` : ""}
       ${a.status === "marcado" && (ownerMode || can("transferir")) ? `<button class="btn ghost block" data-x="transfer">${ownerMode ? "Passar para outro barbeiro" : "Pedir para um colega atender"}</button>` : ""}
-      ${["em_atendimento", "atendido"].includes(a.status) && a.clientId && U.sellSheet && can("vender") ? `<button class="btn ghost block" data-x="sell">Registrar venda para este cliente</button>` : ""}
+      ${["em_atendimento", "atendido"].includes(a.status) && U.sellSheet && can("vender") ? `<button class="btn ghost block" data-x="sell">Registrar venda para este cliente</button>` : ""}
       ${a.clientPhone ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(a.clientPhone, `Olá, ${a.clientName.split(" ")[0]}! `)}">Chamar no WhatsApp</a>` : ""}
     </div>`);
   const tm = sh.querySelector("#timer");
@@ -133,7 +133,7 @@ function apptSheet(a, redraw, { ownerMode }) {
   const xs = (k) => sh.querySelector(`[data-x=${k}]`);
   if (xs("svc")) xs("svc").onclick = () => changeServiceSheet(a, redraw);
   if (xs("transfer")) xs("transfer").onclick = () => transferSheet(a, redraw, ownerMode);
-  if (xs("sell")) xs("sell").onclick = () => U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id });
+  if (xs("sell")) xs("sell").onclick = () => U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id }, null, null, a.barberId);
   sh.querySelectorAll("[data-a]").forEach((b) => (b.onclick = async () => {
     const act = b.dataset.a;
     if ((act === "cancel" || act === "noshow") && b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = act === "cancel" ? "Toque de novo para cancelar" : "Toque de novo para marcar a falta"; return; }

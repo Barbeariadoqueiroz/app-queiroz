@@ -18,7 +18,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
   if (!buyerPre) {
     try {
       const day = await U.api("GET", "/agenda/day");
-      const chair = day.appts.find((a) => a.barberId === me.user.id && a.status === "em_atendimento" && a.clientId);
+      const chair = day.appts.find((a) => a.barberId === me.user.id && a.status === "em_atendimento");
       if (chair) { st.chair = { id: chair.clientId, name: chair.clientName, apptId: chair.id }; st.buyer = st.chair; st.mode = "cadeira"; }
     } catch {}
   }
@@ -40,7 +40,10 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
       <div class="step"><div class="step-h">Para quem?</div><div class="chips-pick">
         ${st.chair ? `<button type="button" class="chip ${st.mode === "cadeira" ? "" : "off"}" data-m="cadeira">${U.esc(st.chair.name.split(" ")[0])} (na cadeira)</button>` : ""}
         ${buyerPre ? `<button type="button" class="chip" data-m="cliente">${U.esc(buyerPre.name)}</button>` : `<button type="button" class="chip ${st.mode === "cliente" ? "" : "off"}" data-m="cliente">Outro cliente</button>`}
+        <button type="button" class="chip ${st.mode === "nome" ? "" : "off"}" data-m="nome">Sem cadastro (só o nome)</button>
         <button type="button" class="chip ${st.mode === "balcao" ? "" : "off"}" data-m="balcao">Não é cliente</button></div>
+        ${st.mode === "nome" ? `<input id="bn" placeholder="Nome de quem consumiu" autocomplete="off" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.walkName || "")}"><p class="note" style="margin:6px 0 0">Fica na lista de vendas com o nome. Sem cadastro não junta pontos nem pode pendurar.</p>` : ""}
+        ${st.buyer && !st.buyer.id && st.mode !== "nome" ? `<p class="note" style="margin:6px 0 0">Cliente sem cadastro: não junta pontos nem pode pendurar.</p>` : ""}
         ${st.mode === "cliente" && !buyerPre ? `<input id="bq" placeholder="Nome ou final do celular" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.q || "")}"><div id="bres" class="pick-list"></div>
           ${st.buyer ? `<div class="picked" style="margin-top:6px"><div><b>${U.esc(st.buyer.name)}</b></div></div>` : ""}` : ""}</div>
       <div class="step"><div class="step-h">O quê?</div>${products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(products).map((p) => {
@@ -66,6 +69,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
     el.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.dec] = Math.max(0, (st.cart[b.dataset.dec] || 0) - 1); draw(); }));
     el.querySelectorAll("[name=pay]").forEach((r) => (r.onchange = () => { st.pay = r.value; draw(); }));
     const pm = el.querySelector("#pm"); if (pm) pm.onchange = () => (st.method = pm.value);
+    const bn = el.querySelector("#bn"); if (bn) { bn.oninput = () => (st.walkName = bn.value); bn.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); bn.blur(); } }; }
     const bq = el.querySelector("#bq");
     if (bq) {
       let t; bq.oninput = () => { st.q = bq.value; clearTimeout(t); t = setTimeout(async () => {
@@ -79,9 +83,10 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
     const go = el.querySelector("#go");
     if (go) go.onclick = async () => {
       if (st.mode === "cliente" && !st.buyer) return U.toast("Escolha o cliente.");
+      if (st.mode === "nome" && (st.walkName || "").trim().length < 2) return U.toast("Digite o nome de quem consumiu.");
       go.disabled = true;
       try {
-        await U.api("POST", "/staff/sales", { items: Object.entries(st.cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })), buyerId: st.buyer?.id || null, sellerId: st.seller || undefined, pay: st.pay, method: st.method, apptId: st.buyer?.apptId || null });
+        await U.api("POST", "/staff/sales", { items: Object.entries(st.cart).filter(([, q]) => q).map(([id, qty]) => ({ id, qty })), buyerId: st.buyer?.id || null, buyerName: st.mode === "nome" ? st.walkName.trim() : !st.buyer?.id && st.buyer?.name ? st.buyer.name : undefined, sellerId: st.seller || undefined, pay: st.pay, method: st.method, apptId: st.buyer?.apptId || null });
         U.toast(st.pay === "fiado" ? "Venda pendurada na conta." : "Venda registrada.");
         if (onDone) return onDone();
         sellPage(el, me);
