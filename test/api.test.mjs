@@ -45,7 +45,7 @@ test("fluxo dono + cliente + pagamento Pix", async () => {
 
   // dono cria acesso com o link de configuração
   assert.equal((await dono("GET", "/access/setup-123")).data.setup, true);
-  let r = await dono("POST", "/access/setup-123", { name: "Filipe", phone: "(21) 96436-8195", pin: "1234" });
+  let r = await dono("POST", "/access/setup-123", { name: "Filipe", phone: "(21) 96436-8195", pin: "123456" });
   assert.equal(r.status, 200);
   const recovery = r.data.recoveryCodes;
   assert.equal(recovery.length, 6);
@@ -171,7 +171,7 @@ test("fluxo dono + cliente + pagamento Pix", async () => {
 test("esqueci meu código: cliente pede, dono reenvia; dono recupera com código de recuperação", async () => {
   _useMemoryStore();
   const dono = client();
-  const r0 = await dono("POST", "/access/setup-123", { name: "Filipe", phone: "21964368195", pin: "1234" });
+  const r0 = await dono("POST", "/access/setup-123", { name: "Filipe", phone: "21964368195", pin: "123456" });
   const codes = r0.data.recoveryCodes;
   await dono("POST", "/admin/clients", { name: "Ana Lima", phone: "21977776666" });
   const anon = client();
@@ -187,17 +187,17 @@ test("esqueci meu código: cliente pede, dono reenvia; dono recupera com código
 
   // dono esqueceu
   const d2 = client();
-  assert.equal((await d2("POST", "/forgot/owner", { phone: "21964368195", code: "AAAA-BBBB", pin: "5555" })).status, 401);
-  let r = await d2("POST", "/forgot/owner", { phone: "21964368195", code: codes[0].toLowerCase(), pin: "5555" });
+  assert.equal((await d2("POST", "/forgot/owner", { phone: "21964368195", code: "AAAA-BBBB", pin: "555555" })).status, 401);
+  let r = await d2("POST", "/forgot/owner", { phone: "21964368195", code: codes[0].toLowerCase(), pin: "555555" });
   assert.equal(r.status, 200);
   assert.equal(r.data.recoveryLeft, 5);
   assert.equal((await d2("GET", "/admin/overview")).status, 200);
   assert.equal((await dono("GET", "/admin/overview")).status, 401, "aparelho antigo é desconectado");
-  assert.equal((await d2("POST", "/forgot/owner", { phone: "21964368195", code: codes[0], pin: "6666" })).status, 401, "código de uso único");
-  assert.equal((await client()("POST", "/login", { phone: "21964368195", pin: "5555" })).status, 200);
+  assert.equal((await d2("POST", "/forgot/owner", { phone: "21964368195", code: codes[0], pin: "666666" })).status, 401, "código de uso único");
+  assert.equal((await client()("POST", "/login", { phone: "21964368195", pin: "555555" })).status, 200);
   r = await d2("POST", "/admin/recovery-codes");
   assert.equal(r.data.recoveryCodes.length, 6);
-  assert.equal((await d2("POST", "/forgot/owner", { phone: "21964368195", code: codes[1], pin: "7777" })).status, 401, "códigos antigos param de valer");
+  assert.equal((await d2("POST", "/forgot/owner", { phone: "21964368195", code: codes[1], pin: "777777" })).status, 401, "códigos antigos param de valer");
 });
 
 test("fill troca códigos e nunca deixa chave para o cliente", async () => {

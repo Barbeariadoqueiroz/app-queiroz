@@ -28,7 +28,7 @@ function client() {
 async function setup() {
   const store = _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe", phone: "21964368195", pin: "123456" });
   const mk = async (name, phone) => {
     const c = (await dono("POST", "/admin/clients", { name, phone, plan: "corte", startCycle: "2026-11" })).data.client;
     const tok = (await dono("POST", `/admin/clients/${c.id}/access`)).data.link.split("/acesso/")[1];

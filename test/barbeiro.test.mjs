@@ -23,11 +23,11 @@ function client(hoje = "2026-12-09", agora = "08:00") {
 test("barbeiro: comissão, vendas, transferência, trocar serviço, acerto", async () => {
   _useMemoryStore();
   const dono = client("2027-01-07", "20:00");
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
   await dono("POST", "/admin/team/me", { barber: true });
   const jp = (await dono("POST", "/admin/team", { name: "João Pedro", phone: "21988887777" })).data.barber;
   const tok = (await dono("POST", `/admin/team/${jp.id}/access`)).data.link.split("/acesso/")[1];
-  const bar = client("2027-01-07", "20:00"); await bar("POST", `/access/${tok}`, { pin: "5555" });
+  const bar = client("2027-01-07", "20:00"); await bar("POST", `/access/${tok}`, { pin: "555555" });
   const carlos = (await dono("POST", "/admin/clients", { name: "Carlos Souza", phone: "21977776666", plan: "corte", startCycle: "2026-12" })).data.client;
   const ana = (await dono("POST", "/admin/clients", { name: "Ana Lima", phone: "21911112222", plan: "corte", startCycle: "2026-12" })).data.client;
   await dono("POST", `/admin/clients/${carlos.id}/payments`, { cycle: "2026-12" });

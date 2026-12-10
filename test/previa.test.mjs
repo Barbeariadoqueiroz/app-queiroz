@@ -27,7 +27,7 @@ test("prévia: Pix de teste sem InfinitePay", async () => {
   let called = false; const real = globalThis.fetch; globalThis.fetch = async (...a) => { called = true; return real(...a); };
   try {
     const dono = client();
-    await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+    await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
     const c = (await dono("POST", "/admin/clients", { name: "Jorge Teste", phone: "21900000002", plan: "corte", startCycle: "2026-12" })).data.client;
     const tok = (await dono("POST", `/admin/clients/${c.id}/access`)).data.link.split("/acesso/")[1];
     const cli = client();

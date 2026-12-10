@@ -25,7 +25,7 @@ const SUB = (n) => ({ endpoint: `https://push.exemplo/${n}`, keys: { p256dh: "BE
 test("avisos: lembrete, aniversário, convite e finalizar", async () => {
   const store = _useMemoryStore();
   const dono = client("2026-12-09", "08:00");
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
   await dono("POST", "/admin/team/me", { barber: true });
   const carlos = (await dono("POST", "/admin/clients", { name: "Carlos Souza", phone: "21977776666", plan: "corte", startCycle: "2026-12" })).data.client;
   const ana = (await dono("POST", "/admin/clients", { name: "Ana Lima", phone: "21911112222" })).data.client;
