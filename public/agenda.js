@@ -115,6 +115,7 @@ function apptSheet(a, redraw, { ownerMode }) {
       <div class="plan-head"><div><div class="label">${U.esc(dShort(a.date))} · ${a.start} às ${a.end}</div><h3 style="margin-top:4px">${U.esc(a.serviceNames)}</h3></div>${stChip(a.status)}</div>
       <div class="row"><span>Barbeiro</span><span>${U.esc(a.barberName)}</span></div>
       <div class="row"><span>Pagamento</span><span>${PAY[a.payment]}${a.payment !== "plano" ? ` · ${U.brl(a.price)}` : ""}${a.troco ? ` · troco p/ ${U.esc(a.troco)}` : ""}</span></div>
+      ${a.productOrder ? `<div class="row"><span>🛍️ ${a.productOrder.status === "entregue" ? "Levou" : "Vai levar"}</span><span>${a.productOrder.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} · ${U.brl(a.productOrder.total)}${a.productOrder.payPlan ? " (junto com o plano)" : ""}</span></div>` : ""}
       ${a.fiado ? `<div class="row"><span>Junto com o plano</span><span><b>${U.brl(a.fiado.amount)}</b> (${U.esc(a.fiado.by || "")})</span></div>` : ""}
       ${a.startedAt ? `<div class="row"><span>Começou</span><span>${new Date(a.startedAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}</span></div>` : ""}
       ${a.durationMin ? `<div class="row"><span>Duração</span><span>${a.durationMin} min</span></div>` : ""}
@@ -187,20 +188,27 @@ function blockInfoSheet(b, redraw) {
 
 // ---------- pedido de bebida do cliente na cadeira ----------
 function drinkAlerts(appts, owner = false) {
-  const list = appts.filter((a) => a.drinkOrder?.status === "pedido");
-  return list.map((a) => `<div class="alert green"><b>🥤 ${U.esc(a.clientName.split(" ")[0])} pediu: ${a.drinkOrder.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")}</b> <small>(${U.brl(a.drinkOrder.total)}${a.drinkOrder.payPlan ? " · junto com o plano" : ""}${owner && a.barberName ? ` · com ${U.esc(a.barberName)}` : ""})</small>
-    <div class="toolbar" style="margin:8px 0 0">${can("vender") ? `<button class="btn small" data-dk="${a.id}">${owner ? "Registrar venda" : "Levar e registrar venda"}</button>` : ""}<button class="btn small ghost" data-dkx="${a.id}">Dispensar</button></div></div>`).join("");
+  const list = [];
+  for (const a of appts) {
+    if (a.drinkOrder?.status === "pedido") list.push([a, "drink", a.drinkOrder]);
+    if (a.productOrder?.status === "pedido" && ["em_atendimento", "atendido"].includes(a.status)) list.push([a, "prod", a.productOrder]);
+  }
+  return list.map(([a, k, o]) => `<div class="alert green"><b>${k === "drink" ? "🥤" : "🛍️"} ${U.esc(a.clientName.split(" ")[0])} ${k === "drink" ? "pediu" : "vai levar (pediu ao agendar)"}: ${o.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")}</b> <small>(${U.brl(o.total)}${o.payPlan ? " · junto com o plano" : ""}${owner && a.barberName ? ` · com ${U.esc(a.barberName)}` : ""})</small>
+    <div class="toolbar" style="margin:8px 0 0">${can("vender") ? `<button class="btn small" data-dk="${a.id}|${k}">${owner ? "Registrar venda" : k === "drink" ? "Levar e registrar venda" : "Entregar e registrar venda"}</button>` : ""}<button class="btn small ghost" data-dkx="${a.id}|${k}">Dispensar</button></div></div>`).join("");
 }
 function bindDrinkAlerts(root, appts, redraw) {
   root.querySelectorAll("[data-dk]").forEach((b) => (b.onclick = () => {
-    const a = appts.find((x) => x.id === b.dataset.dk); if (!a || !U.sellSheet) return;
-    const cart = {}; for (const i of a.drinkOrder.items) cart[i.id] = (cart[i.id] || 0) + i.qty;
-    U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id, payPlan: !!a.drinkOrder.payPlan }, cart, redraw, a.barberId);
+    const [aid, k] = b.dataset.dk.split("|");
+    const a = appts.find((x) => x.id === aid); if (!a || !U.sellSheet) return;
+    const o = k === "prod" ? a.productOrder : a.drinkOrder;
+    const cart = {}; for (const i of o.items) cart[i.id] = (cart[i.id] || 0) + i.qty;
+    U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id, payPlan: !!o.payPlan }, cart, redraw, a.barberId);
   }));
   root.querySelectorAll("[data-dkx]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Toque de novo para dispensar"; return; }
-    const a = appts.find((x) => x.id === b.dataset.dkx);
-    try { await U.api("POST", `/drink/${a.date}/${a.id}/done`); redraw(); } catch (e) { U.toast(e.message); }
+    const [aid, k] = b.dataset.dkx.split("|");
+    const a = appts.find((x) => x.id === aid);
+    try { await U.api("POST", `/drink/${a.date}/${a.id}/done`, { kind: k }); redraw(); } catch (e) { U.toast(e.message); }
   }));
 }
 

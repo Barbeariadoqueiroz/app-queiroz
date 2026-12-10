@@ -54,11 +54,14 @@ async function renderClientApp(me, tab, drawHome) {
 async function renderBook(me, shell) {
   const info = await U.api("GET", "/agenda/info");
   const mine = await U.api("GET", "/agenda/my");
+  const shop = await U.api("GET", "/shop").catch(() => null);
+  const offerCats = new Set((shop?.categories || []).filter((c) => !c.drink && c.offer !== false).map((c) => c.id));
+  const offerProds = (shop?.products || []).filter((p) => offerCats.has(p.cat) && (p.stock === null || p.stock === undefined || p.stock > 0));
   const q = new URLSearchParams(location.search);
   const replaces = q.get("remarcar");
   const old = replaces ? [...mine.upcoming].find((a) => `${a.date}/${a.id}` === replaces) : null;
   if (!BOOK || BOOK.replaces !== replaces) {
-    BOOK = { replaces, dependentId: old?.dependentId || "", services: old ? [...old.services] : [], barberId: old?.barberId || "any", date: old && old.date >= info.today ? old.date : null, start: null, slots: null, quote: null, useCredit: true, payment: null, troco: "" };
+    BOOK = { replaces, dependentId: old?.dependentId || "", services: old ? [...old.services] : [], barberId: old?.barberId || "any", date: old && old.date >= info.today ? old.date : null, start: null, slots: null, quote: null, useCredit: true, payment: null, troco: "", prods: {}, prodPlan: false };
   }
   const days = [];
   for (let i = 0; i <= Math.min(info.bookAheadDays, 21); i++) days.push(addDays(info.today, i));
@@ -74,7 +77,10 @@ async function renderBook(me, shell) {
         <button type="button" class="chip ${B.dependentId ? "off" : ""}" data-dep="">Para mim</button>
         ${mine.dependents.map((d) => `<button type="button" class="chip ${B.dependentId === d.id ? "" : "off"}" data-dep="${d.id}">${U.esc(d.name.split(" ")[0])}</button>`).join("")}</div></div>` : ""}
       <div class="step"><div class="step-h">1. Serviço</div><div class="svc-grid">${main.map(svcCard).join("")}</div>
-        ${extras.length ? `<div class="step-sub">Quer aproveitar? Extras para fazer junto</div><div class="svc-grid">${extras.map(svcCard).join("")}</div>` : ""}</div>
+        ${extras.length ? `<div class="step-sub">Quer aproveitar? Extras para fazer junto</div><div class="svc-grid">${extras.map(svcCard).join("")}</div>` : ""}
+        ${offerProds.length && !old ? `<div class="step-sub">Quer levar algum produto? Você pega no dia do corte</div><div class="svc-grid">${offerProds.map((p) => { const n = B.prods[p.id] || 0;
+          return `<div class="prod-row ${n ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}</small></span>
+          <span class="qty"><button type="button" data-pd="${p.id}" ${n ? "" : "disabled"}>−</button><b>${n}</b><button type="button" data-pi="${p.id}" ${p.stock != null && n >= p.stock ? "disabled" : ""}>+</button></span></div>`; }).join("")}</div>` : ""}</div>
       <div class="step"><div class="step-h">2. Barbeiro</div><div class="chips-pick">
         <button type="button" class="chip ${B.barberId === "any" ? "" : "off"}" data-b="any">Qualquer um</button>
         ${info.barbers.map((b) => `<button type="button" class="chip ${B.barberId === b.id ? "" : "off"}" data-b="${b.id}">${U.esc(b.short)}</button>`).join("")}</div></div>
@@ -92,6 +98,8 @@ async function renderBook(me, shell) {
       else B.services = [...B.services.filter((x) => info.services.find((y) => y.id === x)?.extra), id].sort((a) => (info.services.find((y) => y.id === a)?.extra ? 1 : -1));
       B.start = null; draw();
     }));
+    U.$app.querySelectorAll("[data-pi]").forEach((b) => (b.onclick = () => { B.prods[b.dataset.pi] = (B.prods[b.dataset.pi] || 0) + 1; draw(); }));
+    U.$app.querySelectorAll("[data-pd]").forEach((b) => (b.onclick = () => { B.prods[b.dataset.pd] = Math.max(0, (B.prods[b.dataset.pd] || 0) - 1); draw(); }));
     U.$app.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => { B.barberId = b.dataset.b; B.start = null; draw(); }));
     U.$app.querySelectorAll("[data-d]").forEach((b) => (b.onclick = () => { B.date = b.dataset.d; B.start = null; draw(); }));
     if (B.services.length && B.date) loadSlots();
@@ -107,17 +115,17 @@ async function renderBook(me, shell) {
       box.innerHTML = slots.length ? slots.map((t) => `<button type="button" class="slot ${t === B.start ? "on" : ""}" data-t="${t}">${t}</button>`).join("")
         : `<span class="note">${r.barbers.every((b) => !b.works) ? "Ninguém atende neste dia." : "Sem horário livre neste dia. Tente outro dia ou outro barbeiro."}</span>`;
       box.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { B.start = b.dataset.t; box.querySelectorAll(".slot").forEach((x) => x.classList.toggle("on", x === b)); loadQuote(); }));
-      if (B.start) loadQuote();
+      if (B.start) loadQuote(true);
     } catch (e) { box.innerHTML = `<span class="note">${U.esc(e.message)}</span>`; }
   };
 
-  const loadQuote = async () => {
+  const loadQuote = async (noScroll) => {
     const B = BOOK; const box = document.getElementById("resumo");
     try {
       B.quote = await U.api("GET", `/agenda/my/quote?date=${B.date}&services=${B.services.join(",")}${B.dependentId ? `&dependent=${B.dependentId}` : ""}${old ? `&replaces=${old.id}` : ""}`);
     } catch (e) { box.innerHTML = `<div class="alert red">${U.esc(e.message)}</div>`; return; }
     drawSummary();
-    box.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (!noScroll) box.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const drawSummary = () => {
@@ -133,6 +141,8 @@ async function renderBook(me, shell) {
     toPay -= creditUse;
     const opts = Object.entries(qt.payOptions).filter(([, on]) => on).map(([k]) => k);
     if (toPay > 0 && !opts.includes(B.payment)) B.payment = opts.includes("pix") ? "pix" : opts[0];
+    const prodLines = offerProds.filter((p) => B.prods[p.id] > 0).map((p) => ({ id: p.id, name: p.name, price: p.price, qty: B.prods[p.id] }));
+    const prodTot = prodLines.reduce((s, i) => s + i.price * i.qty, 0);
     const barberName = B.barberId === "any" ? "Qualquer barbeiro livre" : info.barbers.find((b) => b.id === B.barberId)?.name;
     box.innerHTML = `<div class="card resumo"><div class="label">Resumo</div>
       <h3 style="margin:4px 0 8px">${dLabel(B.date)} às ${B.start}</h3>
@@ -144,6 +154,11 @@ async function renderBook(me, shell) {
       ${carried ? `<div class="row"><span>Já pago no horário antigo</span><span>− ${U.brl(Math.min(carried, qt.total))}</span></div>` : ""}
       ${credit && qt.total - carried > 0 ? `<label class="row check" style="justify-content:space-between"><span><input type="checkbox" id="uc" ${B.useCredit ? "checked" : ""}> Usar meu crédito (${U.brl(credit)})</span><span>${creditUse ? `− ${U.brl(creditUse)}` : ""}</span></label>` : ""}
       <div class="row total"><span>${toPay > 0 ? "A pagar" : "Total"}</span><span>${U.brl(toPay)}</span></div>
+      ${prodLines.length ? `${prodLines.map((i) => `<div class="row"><span>🛍️ ${i.qty}× ${U.esc(i.name)}</span><span>${U.brl(i.price * i.qty)}</span></div>`).join("")}
+        ${shop.planBill ? (() => { const ok = shop.planBill.ok && prodTot <= shop.planBill.room; if (!ok) B.prodPlan = false; return `<div class="pay-opts" style="margin-top:8px">
+          <label class="pay-opt ${B.prodPlan ? "" : "on"}"><input type="radio" name="ppl" value="" ${B.prodPlan ? "" : "checked"}><span><b>Produto: pago na barbearia</b><small>no dia, quando pegar</small></span></label>
+          <label class="pay-opt ${B.prodPlan ? "on" : ""}" style="${ok ? "" : "opacity:.45"}"><input type="radio" name="ppl" value="1" ${B.prodPlan ? "checked" : ""} ${ok ? "" : "disabled"}><span><b>Produto: junto com o plano</b><small>${!shop.planBill.ok ? U.esc(shop.planBill.reason) : prodTot > shop.planBill.room ? `Passa do seu limite (sobra ${U.brl(shop.planBill.room)}).` : shop.planBill.card ? "Seu plano é no cartão: esse valor você paga à parte." : "Vai junto no Pix do plano do dia 8."}</small></span></label></div>`; })()
+        : `<p class="note" style="margin:6px 0 0">O produto você paga na barbearia, quando pegar.</p>`}` : ""}
       ${qt.note ? `<div class="alert" style="margin:10px 0 0">${U.esc(qt.note)}</div>` : ""}
       ${qt.planState === "atrasado" ? `<div class="alert red" style="margin:10px 0 0">Sua mensalidade está atrasada. Pague até o dia 11 para o plano não ser pausado.</div>` : ""}
       </div>
@@ -156,11 +171,16 @@ async function renderBook(me, shell) {
     const uc = box.querySelector("#uc"); if (uc) uc.onchange = () => { B.useCredit = uc.checked; drawSummary(); };
     box.querySelectorAll("[name=cupom]").forEach((r) => (r.onchange = () => { B.couponId = r.value || null; drawSummary(); }));
     box.querySelectorAll("[name=pay]").forEach((r) => (r.onchange = () => { B.payment = r.value; drawSummary(); }));
+    box.querySelectorAll("[name=ppl]").forEach((r) => (r.onchange = () => { B.prodPlan = !!r.value; drawSummary(); }));
     const tr = box.querySelector("#troco"); if (tr) tr.oninput = () => (B.troco = tr.value);
     box.querySelector("#confirm").onclick = async (e) => {
       const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Confirmando…";
       try {
         const r = await U.api("POST", "/agenda/my/book", { date: B.date, start: B.start, services: B.services, barberId: B.barberId, dependentId: B.dependentId || null, payment: B.payment, troco: B.troco, useCredit: B.useCredit, couponId: B.couponId || null, replaces: old ? `${old.date}/${old.id}` : null });
+        if (prodLines.length && r.appt?.id) {
+          try { await U.api("POST", `/drink/${r.appt.date}/${r.appt.id}/levar`, { items: prodLines.map((i) => ({ id: i.id, qty: i.qty })), payPlan: !!B.prodPlan }); }
+          catch (e2) { U.toast(`Horário marcado, mas o produto não entrou: ${e2.message}`); }
+        }
         BOOK = null;
         if (r.payUrl) { btn.textContent = "Abrindo pagamento…"; location.href = r.payUrl; return; }
         doneScreen(r.appt, shell);
