@@ -1,11 +1,11 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=14";
-import { initCliente } from "/cliente.js?v=8";
+import { initAgenda } from "/agenda.js?v=15";
+import { initCliente } from "/cliente.js?v=9";
 import { initDonoExtras } from "/dono-extras.js?v=4";
-import { initBarbeiro } from "/barbeiro.js?v=7";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=8";
-import { initDonoAvisos } from "/dono-avisos.js?v=7";
+import { initBarbeiro } from "/barbeiro.js?v=8";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=9";
+import { initDonoAvisos } from "/dono-avisos.js?v=8";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -102,7 +102,7 @@ const AG = initAgenda({
 
 const CL_UI = { api, esc, brl, toast, wa, go: (...a) => go(...a), shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
 const CL = initCliente(CL_UI);
-const DD = initDonoDinheiro({ api, esc, brl, toast });
+const DD = initDonoDinheiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet() });
 const DA = initDonoAvisos({ api, esc, brl, toast, wa });
 const DX = initDonoExtras({ api, esc, brl, toast, wa, chip: (s) => chip(s), plans: () => CONFIG.plans });
 

@@ -1,4 +1,4 @@
-import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar } from "/fotos.js?v=2";
+import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.
 let U;
@@ -111,18 +111,24 @@ export function productHealth(p) {
 }
 
 async function ownerProducts(el) {
-  let list = sortProducts((await U.api("GET", "/admin/products")).products.map((p) => ({ ...p, stock0: p.stock, commission: { ...p.commission } })));
+  const r0 = await U.api("GET", "/admin/products");
+  let cats = r0.categories || [];
+  let list = sortProducts(r0.products.map((p) => ({ ...p, stock0: p.stock, commission: { ...p.commission } })));
+  let fcat = "todas";
   let media = (await U.api("GET", "/admin/media")).map;
   const draw = () => {
     el.innerHTML = `<h2 class="page-h">Produtos e estoque</h2>
       <p class="note" style="margin-top:0">Bebidas e produtos que o barbeiro vende. O estoque baixa sozinho a cada venda. Custo extra = sacola, adesivo etc. O selo mostra quanto sobra para a barbearia depois do custo e da comissão.</p>
-      ${list.length > 1 ? sortBar() : ""}<div class="svc-list">${list.map((p, i) => { const h = productHealth(p); return `<div class="card pr-card" data-i="${i}">
+      <div class="card"><div class="plan-head"><div class="label">Categorias</div><button type="button" class="btn small ghost" id="cats">Editar categorias</button></div>
+        <div class="chips-pick" style="margin-top:8px">${cats.map((c) => `<span class="chip off">${U.esc(c.name)}${c.drink ? " 🥤" : ""} · ${list.filter((p) => p.cat === c.id).length}</span>`).join("")}</div>
+        <p class="note" style="margin:6px 0 0">🥤 = geladeira: entra na oferta de bebida e no filtro Geladeira do balanço.</p></div>
+      ${catBar(cats, list, fcat)}${list.length > 1 ? sortBar() : ""}<div class="svc-list">${list.map((p, i) => { const h = productHealth(p); if (fcat !== "todas" && p.cat !== fcat && p.name) return `<div class="pr-card" data-i="${i}" data-hidden="1" hidden></div>`; return `<div class="card pr-card" data-i="${i}">
         <div class="plan-head"><b>${U.esc(p.name || "Novo produto")}</b><span class="chip ${h.level === "ok" ? "ok" : h.level === "warn" ? "warn" : "bad"}">${h.label}</span></div>
         ${photoBox("prod", p.id, media[`prod-${p.id}`])}
         <div class="note pr-health" style="margin:2px 0 10px">Sobra para a casa: <b>${U.brl(h.left)}</b> por unidade (${h.pct}% do preço) · comissão ${U.brl(h.comm)}</div>
         <div class="form">
           <div class="two"><label>Nome<input data-f="name" maxlength="60" value="${U.esc(p.name)}"></label>
-            <label>Tipo<select data-f="kind"><option value="produto" ${p.kind !== "bebida" ? "selected" : ""}>Produto</option><option value="bebida" ${p.kind === "bebida" ? "selected" : ""}>Bebida</option></select></label></div>
+            <label>Categoria<select data-f="cat">${cats.map((c) => `<option value="${U.esc(c.id)}" ${p.cat === c.id ? "selected" : ""}>${U.esc(c.name)}</option>`).join("")}</select></label></div>
           <div class="three"><label>Preço de venda<input data-f="price" inputmode="decimal" value="${reais(p.price)}"></label>
             <label>Custo (nota)<input data-f="cost" inputmode="decimal" value="${reais(p.cost || 0)}"></label>
             <label>Custo extra<input data-f="extraCost" inputmode="decimal" value="${reais(p.extraCost || 0)}"></label></div>
@@ -136,7 +142,9 @@ async function ownerProducts(el) {
       <div class="toolbar"><button class="btn small ghost" id="add">+ Novo produto</button><span style="flex:1"></span><button class="btn" id="save">Salvar produtos</button></div>`;
     bindPhotoBoxes(el, U.api, U.toast, (key, v) => { read(); if (v) media[key] = v; else delete media[key]; draw(); });
     bindSortBar(el, (m) => { read(); list = sortProducts(list, m); draw(); });
-    el.querySelector("#add").onclick = () => { read(); list.push({ name: "", kind: "produto", price: 0, cost: 0, extraCost: 0, commission: { type: "fixo", value: 0 }, stock: null, active: true }); draw(); };
+    bindCatBar(el, (c) => { read(); fcat = c; draw(); });
+    el.querySelector("#cats").onclick = () => { read(); catsSheet(); };
+    el.querySelector("#add").onclick = () => { read(); list.push({ name: "", cat: fcat !== "todas" ? fcat : (cats.find((c) => !c.drink) || cats[0])?.id, price: 0, cost: 0, extraCost: 0, commission: { type: "fixo", value: 0 }, stock: null, active: true }); draw(); };
     // Selects e caixinhas redesenham; nos campos de texto só atualiza o selo do cartão
     // (redesenhar ao sair do campo engolia o toque em "Salvar produtos").
     el.querySelectorAll(".pr-card select, .pr-card input[type=checkbox]:not([type=file])").forEach((x) => x.addEventListener("change", () => { read(); draw(); }));
@@ -148,16 +156,42 @@ async function ownerProducts(el) {
     }));
     el.querySelector("#save").onclick = async () => {
       read();
-      try { list = sortProducts((await U.api("PUT", "/admin/products", { products: list })).products.map((p) => ({ ...p, stock0: p.stock, commission: { ...p.commission } }))); U.toast("Produtos salvos."); draw(); }
+      try { const r = await U.api("PUT", "/admin/products", { products: list }); cats = r.categories || cats; list = sortProducts(r.products.map((p) => ({ ...p, stock0: p.stock, commission: { ...p.commission } }))); U.toast("Produtos salvos."); draw(); }
       catch (e) { U.toast(e.message); }
     };
   };
+  const catsSheet = () => {
+    let cl = cats.map((c) => ({ ...c }));
+    const sh = U.openSheet("Categorias", `<div id="cl"></div>`);
+    const box = sh.querySelector("#cl");
+    const rd = () => { cl = [...box.querySelectorAll("[data-ci]")].map((r) => ({ ...cl[+r.dataset.ci], name: r.querySelector("[data-cn]").value, drink: r.querySelector("[data-cd]").checked })); };
+    const dr = () => {
+      box.innerHTML = `<p class="note" style="margin-top:0">Crie quantas quiser (ex.: Bebidas, Cervejas, Cabelo, Barba). Marque 🥤 nas que são da geladeira.</p>
+        ${cl.map((c, i) => `<div class="card" data-ci="${i}" style="margin:0 0 8px"><div class="form"><label>Nome<input data-cn maxlength="30" value="${U.esc(c.name)}"></label>
+          <div class="toolbar" style="margin:0"><label class="check"><input type="checkbox" data-cd ${c.drink ? "checked" : ""}> 🥤 Geladeira (bebida)</label><span style="flex:1"></span>
+          <button type="button" class="btn small ghost" data-cx="${i}">Apagar</button></div></div></div>`).join("")}
+        <div class="toolbar"><button type="button" class="btn small ghost" id="cadd">+ Nova categoria</button><span style="flex:1"></span><button type="button" class="btn" id="csave">Salvar categorias</button></div>`;
+      box.querySelector("#cadd").onclick = () => { rd(); cl.push({ name: "", drink: false }); dr(); box.querySelector(`[data-ci="${cl.length - 1}"] [data-cn]`)?.focus(); };
+      box.querySelectorAll("[data-cx]").forEach((b) => (b.onclick = () => { rd(); cl.splice(+b.dataset.cx, 1); dr(); }));
+      box.querySelector("#csave").onclick = async () => {
+        rd();
+        try {
+          cats = (await U.api("PUT", "/admin/prodcats", { categories: cl })).categories;
+          const fresh = (await U.api("GET", "/admin/products")).products;
+          list = list.map((p) => { const f = fresh.find((x) => x.id === p.id); return f ? { ...p, cat: f.cat } : p; });
+          if (!cats.some((c) => c.id === fcat)) fcat = "todas";
+          U.toast("Categorias salvas."); U.closeSheet(); draw();
+        } catch (e) { U.toast(e.message); }
+      };
+    };
+    dr();
+  };
   const read = () => {
     list = [...el.querySelectorAll(".pr-card")].map((c) => {
-      const old = list[+c.dataset.i]; const f = (k) => c.querySelector(`[data-f=${k}]`);
+      const old = list[+c.dataset.i]; if (c.dataset.hidden) return old; const f = (k) => c.querySelector(`[data-f=${k}]`);
       const ct = f("ctype").value;
       const sv = f("stock").value;
-      return { ...old, name: f("name").value.trim(), kind: f("kind").value, price: cents(f("price").value) || 0, cost: cents(f("cost").value) || 0, extraCost: cents(f("extraCost").value) || 0,
+      return { ...old, name: f("name").value.trim(), cat: f("cat").value, kind: cats.find((x) => x.id === f("cat").value)?.drink ? "bebida" : "produto", price: cents(f("price").value) || 0, cost: cents(f("cost").value) || 0, extraCost: cents(f("extraCost").value) || 0,
         commission: { type: ct, value: ct === "pct" ? Number(String(f("cval").value).replace(",", ".")) || 0 : cents(f("cval").value) || 0 },
         stock: sv === "" ? null : Math.max(0, Math.round(Number(sv))), alcohol: f("alcohol").checked, active: f("active").checked };
     });
@@ -227,8 +261,15 @@ async function ownerSales(el) {
   const load = async () => {
     el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2><div class="loading">Carregando…</div>`;
     let r; try { r = await U.api("GET", `/admin/sales?from=${st.from}&to=${st.to}`); } catch (e) { el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2><div class="alert red">${U.esc(e.message)}</div>`; return; }
-    const kindOf = (id) => r.products.find((p) => p.id === id)?.kind || "produto";
-    const okKind = (k) => st.kind === "tudo" || (st.kind === "bebida" ? k === "bebida" : k !== "bebida");
+    const cats = r.categories || [];
+    const pr = (id) => r.products.find((p) => p.id === id);
+    const kindOf = (id) => id;
+    const okKind = (id, kind) => {
+      if (st.kind === "tudo") return true;
+      const p = pr(id); const k = p?.kind || kind || "produto";
+      if (st.kind === "bebida") return k === "bebida";
+      return p ? p.cat === st.kind : false;
+    };
     const sales = r.sales.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     let tot = 0, cost = 0, comm = 0, fiado = 0; const byBarber = new Map(), byProd = new Map(), byPay = new Map();
     const P = (id, name) => { if (!byProd.has(id)) byProd.set(id, { name, q: 0, v: 0, lucro: 0, inQ: 0, inV: 0 }); return byProd.get(id); };
@@ -246,7 +287,7 @@ async function ownerSales(el) {
       }
       if (any) shown.push(s);
     }
-    let buy = 0; const moves = r.moves.filter((m) => okKind(m.kind)).sort((a, b) => b.at.localeCompare(a.at));
+    let buy = 0; const moves = r.moves.filter((m) => okKind(m.productId, m.kind)).sort((a, b) => b.at.localeCompare(a.at));
     for (const m of moves) if (m.type === "entrada") { buy += m.total; const bp = P(m.productId, m.name); bp.inQ += m.qty; bp.inV += m.total; }
     const lucro = tot - cost - comm;
     const tile = (v, l, cls = "") => `<div class="tile ${cls}" style="cursor:default"><b>${v}</b><span>${l}</span></div>`;
@@ -255,7 +296,7 @@ async function ownerSales(el) {
       <p class="note" style="margin-top:0">Balanço da geladeira e dos produtos: o que entrou de dinheiro, o que custou, a comissão e o que sobrou para a casa. "Compras de estoque" conta quando você aumenta o estoque em Ajustes › Produtos e estoque (pelo custo da nota).</p>
       <div class="chips-pick" style="margin-bottom:8px">${Object.entries(presets).map(([k, v]) => `<button class="chip ${st.p === k ? "" : "off"}" data-p="${k}">${v[0]}</button>`).join("")}<button class="chip ${st.p === "livre" ? "" : "off"}" data-p="livre">Escolher datas</button></div>
       ${st.p === "livre" ? `<div class="card"><div class="form"><div class="two"><label>De<input type="date" id="sf" value="${st.from}"></label><label>Até<input type="date" id="st" value="${st.to}"></label></div></div></div>` : ""}
-      <div class="chips-pick" style="margin-bottom:12px">${[["tudo", "Tudo"], ["bebida", "Geladeira (bebidas)"], ["produto", "Produtos"]].map(([k, v]) => `<button class="chip ${st.kind === k ? "" : "off"}" data-k="${k}">${v}</button>`).join("")}</div>
+      <div class="chips-pick" style="margin-bottom:12px">${[["tudo", "Tudo"], ["bebida", "Geladeira (todas as bebidas)"], ...cats.filter((c) => r.products.some((p) => p.cat === c.id)).map((c) => [c.id, c.name])].filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i).map(([k, v]) => `<button class="chip ${st.kind === k ? "" : "off"}" data-k="${k}">${v}</button>`).join("")}</div>
       <div class="tiles">${tile(U.brl(tot), "Faturamento (vendido)")}${tile(U.brl(cost), "Custo do que saiu")}${tile(U.brl(comm), "Comissão da equipe")}${tile(U.brl(lucro), "Lucro da casa", lucro < 0 ? "red" : "")}
         ${tile(U.brl(buy), "Compras de estoque (saída de dinheiro)")}${tile(U.brl(fiado), "Pendurado (ainda a receber)", fiado ? "red" : "")}</div>
       <div class="card"><div class="label">Entradas e saídas de dinheiro no período</div>

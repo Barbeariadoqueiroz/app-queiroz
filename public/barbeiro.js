@@ -1,4 +1,4 @@
-import { thumb, sortProducts, sortBar, bindSortBar } from "/fotos.js?v=2";
+import { thumb, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // App do barbeiro: vender bebida/produto e comissão (com metas e recebimentos).
 let U;
 export function initBarbeiro(ui) { U = ui; return { sellPage, sellSheet, commissionPage }; }
@@ -8,12 +8,12 @@ const PAY = { pix: "Pix", dinheiro: "Dinheiro", cartao: "Cartão" };
 
 /** Tela de venda. buyerPre: comprador já escolhido (cliente na cadeira). */
 async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, preSeller = null) {
-  const { products } = await U.api("GET", "/staff/products");
+  const { products, categories } = await U.api("GET", "/staff/products");
   const owner = U.me().role === "dono";
   const perms = owner ? {} : ((await U.api("GET", "/agenda/info").catch(() => ({}))).perms || {});
   // dono escolhe quem vendeu: um barbeiro (comissão para ele) ou a barbearia (sem comissão)
   const team = owner ? (await U.api("GET", "/admin/team").catch(() => ({ team: [] }))).team.filter((t) => t.active !== false && (t.role === "barbeiro" || t.barber !== false)) : [];
-  const st = { seller: owner ? (preSeller || "casa") : null, cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null };
+  const st = { seller: owner ? (preSeller || "casa") : null, cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: "agora", method: "pix", fiado: null, cat: "todas" };
   // cliente na cadeira agora (se houver)
   if (!buyerPre) {
     try {
@@ -46,7 +46,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
         ${st.buyer && !st.buyer.id && st.mode !== "nome" ? `<p class="note" style="margin:6px 0 0">Cliente sem cadastro: não junta pontos nem pode pendurar.</p>` : ""}
         ${st.mode === "cliente" && !buyerPre ? `<input id="bq" placeholder="Nome ou final do celular" style="margin-top:8px;width:100%;border:1px solid var(--field-line);border-radius:10px;padding:11px 12px;background:var(--surface)" value="${U.esc(st.q || "")}"><div id="bres" class="pick-list"></div>
           ${st.buyer ? `<div class="picked" style="margin-top:6px"><div><b>${U.esc(st.buyer.name)}</b></div></div>` : ""}` : ""}</div>
-      <div class="step"><div class="step-h">O quê?</div>${products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(products).map((p) => {
+      <div class="step"><div class="step-h">O quê?</div>${catBar(categories, products, st.cat)}${products.length > 1 ? sortBar() : ""}<div class="svc-grid">${sortProducts(byCat(products, st.cat)).map((p) => {
         const q = st.cart[p.id] || 0; const out = p.stock !== null && p.stock <= 0;
         return `<div class="prod-row ${q ? "on" : ""}">${thumb("prod", p)}<span><b>${U.esc(p.name)}</b><small>${U.brl(p.price)}${p.stock !== null ? ` · ${p.stock} no estoque` : ""}${p.alcohol ? " · +18" : ""}</small>${p.earn && showEarn() ? `<small style="color:var(--green-ink, var(--green));font-weight:700">${owner ? `${U.esc(sellerName())} ganha` : "Você ganha"} ${U.brl(p.earn)}${q > 1 ? ` · ${q}× = ${U.brl(p.earn * q)}` : ""}</small>` : ""}</span>
           <span class="qty">${out ? `<small>sem estoque</small>` : `<button type="button" data-dec="${p.id}" ${q ? "" : "disabled"}>−</button><b>${q}</b><button type="button" data-inc="${p.id}" ${p.stock !== null && q >= p.stock ? "disabled" : ""}>+</button>`}</span></div>`;
@@ -64,6 +64,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
       await loadFiado(); draw();
     }));
     bindSortBar(el, () => draw());
+    bindCatBar(el, (c) => { st.cat = c; draw(); });
     el.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { st.seller = b.dataset.s; draw(); }));
     el.querySelectorAll("[data-inc]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.inc] = (st.cart[b.dataset.inc] || 0) + 1; draw(); }));
     el.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { st.cart[b.dataset.dec] = Math.max(0, (st.cart[b.dataset.dec] || 0) - 1); draw(); }));

@@ -1,4 +1,4 @@
-import { photoBox, bindPhotoBoxes, thumb } from "/fotos.js?v=2";
+import { photoBox, bindPhotoBoxes, thumb } from "/fotos.js?v=3";
 import { pushPrompt } from "/avisos.js?v=3";
 // Agenda, equipe e serviços (app do barbeiro e telas do dono).
 // Recebe as utilidades do app.js por initAgenda(ui), para não duplicar código.

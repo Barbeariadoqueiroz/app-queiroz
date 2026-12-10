@@ -67,3 +67,12 @@ export const sortBar = (mode = sortMode()) => `<div class="chips-pick" style="ma
 export function bindSortBar(root, onChange) {
   root.querySelectorAll("[data-ord]").forEach((b) => (b.onclick = () => { localStorage.setItem("ordem-produtos", b.dataset.ord); onChange(b.dataset.ord); }));
 }
+
+/** Chips de categoria (só as que têm produto). sel = "todas" ou id. */
+export function catBar(cats, products, sel) {
+  const used = (cats || []).filter((c) => products.some((p) => p.cat === c.id));
+  if (used.length < 2) return "";
+  return `<div class="chips-pick" style="margin:0 0 10px"><button type="button" class="chip ${sel === "todas" ? "" : "off"}" data-cat="todas">Todas</button>${used.map((c) => `<button type="button" class="chip ${sel === c.id ? "" : "off"}" data-cat="${esc(c.id)}">${esc(c.name)}</button>`).join("")}</div>`;
+}
+export const byCat = (products, sel) => (sel && sel !== "todas" ? products.filter((p) => p.cat === sel) : products);
+export function bindCatBar(root, onChange) { root.querySelectorAll("[data-cat]").forEach((b) => (b.onclick = () => onChange(b.dataset.cat))); }
