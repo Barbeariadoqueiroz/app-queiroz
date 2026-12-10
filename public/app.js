@@ -239,7 +239,22 @@ function maskDate(v) {
   const d = v.replace(/\D/g, "").slice(0, 8);
   return d.length <= 2 ? d : d.length <= 4 ? `${d.slice(0, 2)}/${d.slice(2)}` : `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}`;
 }
-const BIRTH_FIELD = `<label>Data de nascimento<input name="birth" type="text" inputmode="numeric" autocomplete="bday" placeholder="dd/mm/aaaa" maxlength="10" required></label>`;
+const BIRTH_FIELD = `<label>Data de nascimento<input name="birth" type="text" inputmode="numeric" autocomplete="bday" placeholder="dd/mm/aaaa" maxlength="10" required></label>
+  <label class="check" data-guardian style="color:var(--head-soft);display:none !important"><input type="checkbox" name="guardian"> <span>Tenho menos de 18 anos e meu pai, mãe ou responsável autorizou o uso do app.</span></label>`;
+
+/** Idade pela data digitada (dd/mm/aaaa); null se incompleta. */
+function ageFromInput(v) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v || ""); if (!m) return null;
+  const now = new Date(); let a = now.getFullYear() - +m[3];
+  if (now.getMonth() + 1 < +m[2] || (now.getMonth() + 1 === +m[2] && now.getDate() < +m[1])) a--;
+  return a;
+}
+/** Mostra o "responsável autorizou" só para 12 a 17 anos. */
+function bindGuardian(f) {
+  const box = f.querySelector("[data-guardian]"); if (!box || !f.birth) return;
+  const upd = () => { const a = ageFromInput(f.birth.value); box.style.setProperty("display", a !== null && a >= 12 && a < 18 ? "flex" : "none", "important"); };
+  f.birth.addEventListener("input", upd); upd();
+}
 
 // ---------- completar cadastro (obrigatório) ----------
 function renderBirth(user, err = "") {
@@ -250,9 +265,10 @@ function renderBirth(user, err = "") {
       <button class="btn block" type="submit">Liberar meu acesso</button></form></section>`;
   const f = document.getElementById("f");
   f.birth.addEventListener("input", (e) => (e.target.value = maskDate(e.target.value)));
+  bindGuardian(f);
   f.onsubmit = async (e) => {
     e.preventDefault();
-    try { await api("POST", "/me/birthdate", { birthDate: f.birth.value }); render(); }
+    try { await api("POST", "/me/birthdate", { birthDate: f.birth.value, guardianOk: !!f.guardian?.checked }); render(); }
     catch (er) { renderBirth(user, er.message); }
   };
 }
@@ -285,7 +301,7 @@ async function renderAccess(token) {
       </form></section>`;
     const f = document.getElementById("f");
     if (f.phone) f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
-    if (f.birth) f.birth.addEventListener("input", (e) => (e.target.value = maskDate(e.target.value)));
+    if (f.birth) { f.birth.addEventListener("input", (e) => (e.target.value = maskDate(e.target.value))); bindGuardian(f); }
     const st = document.getElementById("seeterms"); if (st) st.onclick = (e) => { e.preventDefault(); CL.showTermsSheet(); };
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -294,7 +310,7 @@ async function renderAccess(token) {
       if (f.birth && !/^\d{2}\/\d{2}\/\d{4}$/.test(f.birth.value)) return draw("Informe a data de nascimento (dd/mm/aaaa).");
       if (f.terms && !f.terms.checked) return draw("Para usar o app, aceite os Termos de Uso e a Política de Privacidade.");
       try {
-        const r = await api("POST", `/access/${encodeURIComponent(token)}`, { pin: f.pin.value, name: f.name?.value, phone: f.phone?.value, birthDate: f.birth?.value, acceptTerms: !!f.terms?.checked });
+        const r = await api("POST", `/access/${encodeURIComponent(token)}`, { pin: f.pin.value, name: f.name?.value, phone: f.phone?.value, birthDate: f.birth?.value, guardianOk: !!f.guardian?.checked, acceptTerms: !!f.terms?.checked });
         toast("Pronto! Guarde seu código.");
         if (r.recoveryCodes) return showRecoveryCodes(r.recoveryCodes, () => go("/painel", true));
         go(homeFor(r.role), true);
@@ -588,6 +604,7 @@ function drawOwner() {
           ${chip(c.status.state)}
         </div>`).join("") : `<div class="empty">${d.clients.length ? "Ninguém neste filtro." : "Nenhum assinante ainda. Comece por “Importar lista” ou “+ Novo assinante”."}</div>`}
     </div>
+    ${d.payConfigured === false ? `<div class="alert red">O Pix pelo app está desligado: falta a variável INFINITEPAY_HANDLE (a InfiniteTag da sua conta) no Netlify.</div>` : ""}
     <p class="note">Seus códigos de recuperação: ${d.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>
     <p class="note">Cartão: o app considera pago todo mês (a InfinitePay não avisa o app sobre o cartão). Se uma cobrança no cartão falhar, abra o cliente e marque “cartão recusado”.</p>
   </div>`);
@@ -685,8 +702,9 @@ function clientSheet(c) {
       <p class="note" style="margin-top:6px">${c.active ? "Desativar tira o cliente das listas e da cobrança, e ele não entra mais no app. O histórico fica guardado e dá para reativar." : "Cliente desativado. Reative para voltar às listas e ao app."}</p>
       <div class="toolbar" style="margin:0"><button class="btn small ${c.active ? "ghost" : ""}" id="deact">${c.active ? "Desativar cliente" : "Reativar cliente"}</button>
       <a class="btn small ghost" href="/painel/avisos?cliente=${c.id}" data-go id="avc">Mandar aviso</a>
-      <button class="btn small ghost" id="delc" style="color:var(--red);border-color:var(--red)">Apagar cadastro</button></div>
-      <p class="note">Apagar só funciona para cadastro sem nenhum histórico, como um cadastro errado ou de teste.</p></div>` : ""}
+      <button class="btn small ghost" id="delc" style="color:var(--red);border-color:var(--red)">Apagar cadastro</button>
+      <button class="btn small ghost" id="erasec" style="color:var(--red);border-color:var(--red)">Apagar dados pessoais (LGPD)</button></div>
+      <p class="note">Apagar cadastro só funciona sem nenhum histórico (cadastro errado ou de teste). Se o cliente pedir a exclusão dos dados, use "Apagar dados pessoais": some nome, celular, nascimento, família e fotos; os pagamentos ficam no histórico sem nome. Não dá para desfazer.</p></div>` : ""}
   `);
 
   const cf = sh.querySelector("#cf");
@@ -725,6 +743,12 @@ function clientSheet(c) {
     if (dl.dataset.c !== "1") { dl.dataset.c = "1"; dl.textContent = "Confirmar: apagar de vez"; return; }
     try { await api("DELETE", `/admin/clients/${c.id}`); toast("Cadastro apagado."); await refreshOwner(); closeSheet(); }
     catch (err) { toast(err.message); dl.dataset.c = ""; dl.textContent = "Apagar cadastro"; }
+  };
+  const er = sh.querySelector("#erasec");
+  if (er) er.onclick = async () => {
+    if (er.dataset.c !== "1") { er.dataset.c = "1"; er.textContent = "Confirmar: apagar dados de vez"; return; }
+    try { await api("POST", `/admin/clients/${c.id}/erase`); toast("Dados pessoais apagados."); await refreshOwner(); closeSheet(); }
+    catch (err) { toast(err.message); er.dataset.c = ""; er.textContent = "Apagar dados pessoais (LGPD)"; }
   };
   const cfb = sh.querySelector("#cardFailed");
   if (cfb) cfb.onchange = async () => {

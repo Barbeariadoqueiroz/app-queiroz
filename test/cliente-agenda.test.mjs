@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+process.env.INFINITEPAY_HANDLE = "filipequeiroz01";
 process.env.SESSION_SECRET = "x".repeat(40);
 process.env.OWNER_SETUP_TOKEN = "setup-123";
 process.env.ALLOW_FAKE_DATE = "1";

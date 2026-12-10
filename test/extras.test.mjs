@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+process.env.INFINITEPAY_HANDLE = "filipequeiroz01";
 process.env.SESSION_SECRET = "x".repeat(40);
 process.env.OWNER_SETUP_TOKEN = "setup-123";
 process.env.ALLOW_FAKE_DATE = "1";
@@ -117,6 +118,7 @@ test("avaliação, pontos, resgate, indicação e dependentes", async () => {
   r = await bruno("POST", "/agenda/my/book", { date: "2026-12-10", start: "11:00", services: ["corte"], dependentId: lucas.id });
   assert.equal(r.data.appt.clientName, "Lucas Reis"); assert.equal(r.data.appt.payment, "plano");
   // cliente adiciona dependente sem plano
-  r = await ana("POST", "/extras/dependents", { name: "Maria Lima", birthDate: "01/02/2018" });
+  assert.equal((await ana("POST", "/extras/dependents", { name: "Maria Lima", birthDate: "01/02/2018" })).status, 400, "precisa do consentimento do responsável");
+  r = await ana("POST", "/extras/dependents", { name: "Maria Lima", birthDate: "01/02/2018", guardianOk: true });
   assert.equal(r.status, 201);
 });
