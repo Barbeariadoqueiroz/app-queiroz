@@ -120,13 +120,14 @@ function clientExtras(c, box, refresh) {
     const f = box.querySelector("#depform");
     f.innerHTML = `<form class="form" style="margin-top:12px" id="df">
       <label>Nome completo<input name="name" value="${U.esc(d?.name || "")}" required></label>
-      <label>Nascimento<input name="birth" inputmode="numeric" placeholder="dd/mm/aaaa" value="${U.esc(d?.birthLabel || "")}" required></label>
+      <label>Nascimento<input name="birth" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" autocomplete="off" value="${U.esc(d?.birthLabel || "")}" required></label>
       <div class="two"><label>Plano<select name="plan"><option value="nenhum">Sem plano</option>${plans.map((p) => `<option value="${p.id}" ${d?.plan === p.id ? "selected" : ""}>${U.esc(p.name.replace("Plano ", ""))} · ${U.brl(p.price)}</option>`).join("")}</select></label>
       <label>Valor diferente<input name="price" inputmode="decimal" placeholder="vazio = preço do plano" value="${d?.customPrice ? (d.customPrice / 100).toFixed(2).replace(".", ",") : ""}"></label></div>
       <p class="note" style="margin:0">A mensalidade do dependente vence no mesmo dia 8 e o titular paga junto, num Pix só.</p>
       ${d ? `<label class="check"><input type="checkbox" name="active" checked> Ativo</label>` : ""}
       <button class="btn small" type="submit">${d ? "Salvar" : "Adicionar"}</button></form>`;
     const df = f.querySelector("#df");
+    df.birth.oninput = () => { const x = df.birth.value.replace(/\D/g, "").slice(0, 8); df.birth.value = x.length > 4 ? `${x.slice(0, 2)}/${x.slice(2, 4)}/${x.slice(4)}` : x.length > 2 ? `${x.slice(0, 2)}/${x.slice(2)}` : x; };
     df.onsubmit = async (e) => {
       e.preventDefault();
       const b = { name: df.name.value, birthDate: df.birth.value, plan: df.plan.value, price: df.price.value || null };
