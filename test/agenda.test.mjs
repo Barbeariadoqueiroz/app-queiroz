@@ -36,7 +36,7 @@ test("horários livres respeitam expediente, intervalo e ocupados", () => {
 test("fluxo da agenda: dono, barbeiro, encaixe, conflito, bloqueio", async () => {
   _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
 
   // dono também atende
   let r = await dono("POST", "/admin/team/me", { barber: true });
@@ -59,7 +59,7 @@ test("fluxo da agenda: dono, barbeiro, encaixe, conflito, bloqueio", async () =>
   const token = r.data.link.split("/acesso/")[1];
   const bar = client();
   assert.equal((await bar("GET", `/access/${token}`)).data.needsBirthDate, false);
-  r = await bar("POST", `/access/${token}`, { pin: "5555" });
+  r = await bar("POST", `/access/${token}`, { pin: "555555" });
   assert.equal(r.status, 200); assert.equal(r.data.role, "barbeiro");
   assert.equal((await bar("GET", "/admin/overview")).status, 403, "barbeiro não abre o painel");
 
