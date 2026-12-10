@@ -49,25 +49,29 @@ function dayTimeline(barber, data, { compact = false } = {}) {
   const rows = [];
   if (w) {
     let cur = toMin(w.start);
-    const busy = items.filter((i) => !(i.kind === "appt" && ["cancelado"].includes(i.a.status)));
-    for (const it of busy) {
-      const s = toMin(it.start);
-      if (s - cur >= 15) rows.push({ kind: "free", start: toHHMM(cur), end: toHHMM(s) });
-      cur = Math.max(cur, toMin(it.end));
+    const busy = [];
+    for (const i of items) {
+      if (i.kind === "appt" && i.a.status === "cancelado") continue;
+      if (i.kind === "appt") handsOnAbs(i.a).forEach(([x, y]) => busy.push([x, y]));
+      else busy.push([toMin(i.start), toMin(i.end)]);
     }
-    if (toMin(w.end) - cur >= 15) rows.push({ kind: "free", start: toHHMM(cur), end: w.end });
+    busy.sort((x, y) => x[0] - y[0]);
+    const pauseOf = (m) => items.find((i) => i.kind === "appt" && i.a.steps && i.a.status !== "cancelado" && toMin(i.start) <= m && m < toMin(i.end));
+    const gap = (x, y) => { if (y - x >= 15) { const p = pauseOf(x); rows.push({ kind: "free", start: toHHMM(x), end: toHHMM(y), pause: p ? p.a.clientName : null }); } };
+    for (const [x, y] of busy) { gap(cur, x); cur = Math.max(cur, y); }
+    gap(cur, toMin(w.end));
   }
   const all = [...items, ...rows].sort((x, y) => x.start.localeCompare(y.start) || (x.kind === "appt" ? -1 : 1));
   const past = (end) => data.isToday && toMin(end) <= data.nowMin;
   if (!w && !items.length) return `<div class="empty">Não trabalha neste dia.</div>`;
   return `<div class="tl">${!w ? `<div class="tl-note">Fora do expediente neste dia.</div>` : ""}${all.map((it) => {
-    if (it.kind === "free") return past(it.end) ? "" : `<button class="tl-row free" data-free="${barber.id}|${it.start}"><span class="tm">${it.start}</span><span class="what">Livre até ${it.end}</span>${can("encaixar") ? `<span class="plus">+ Encaixar</span>` : ""}</button>`;
+    if (it.kind === "free") return past(it.end) ? "" : `<button class="tl-row free" data-free="${barber.id}|${it.start}"><span class="tm">${it.start}</span><span class="what">${it.pause ? `⏳ Pausa de ${U.esc(it.pause.split(" ")[0])} · livre até ${it.end}` : `Livre até ${it.end}`}</span>${can("encaixar") ? `<span class="plus">+ Encaixar</span>` : ""}</button>`;
     if (it.kind === "break") return `<div class="tl-row brk"><span class="tm">${it.start}</span><span class="what">Intervalo até ${it.end}</span></div>`;
     if (it.kind === "block") return `<button class="tl-row blk" data-block="${it.b.id}"><span class="tm">${it.b.allDay ? "Dia" : it.start}</span><span class="what"><b>${U.esc(it.b.reason)}</b><small>${it.b.allDay ? "o dia todo" : `fechado até ${it.end}`}</small></span></button>`;
     const a = it.a;
     if (a.busy) return `<div class="tl-row busy"><span class="tm">${a.start}</span><span class="what">Ocupado até ${a.end}</span></div>`;
     return `<button class="tl-row appt st-${a.status}" data-appt="${a.id}"><span class="tm">${a.start}</span>
-      <span class="what"><b>${U.esc(a.clientName)}${a.planFlag ? ` <span class="chip bad mini">${a.planFlag === "atrasado" ? "PIX ATRASADO" : "PLANO PAUSADO"}</span>` : ""}${a.transfer?.status === "pendente" ? ` <span class="chip warn mini">indo p/ ${U.esc(a.transfer.toName)}</span>` : ""}</b><small>${U.esc(a.serviceNames)}${compact ? "" : ` · ${PAY[a.payment]}${a.payment !== "plano" ? ` ${U.brl(a.price)}` : ""}`}${a.outsideHours ? " · fora do expediente" : ""}</small></span>${stChip(a.status)}</button>`;
+      <span class="what"><b>${U.esc(a.clientName)}${a.planFlag ? ` <span class="chip bad mini">${a.planFlag === "atrasado" ? "PIX ATRASADO" : "PLANO PAUSADO"}</span>` : ""}${a.transfer?.status === "pendente" ? ` <span class="chip warn mini">indo p/ ${U.esc(a.transfer.toName)}</span>` : ""}</b><small>${a.steps ? "⏳ " : ""}${U.esc(a.serviceNames)}${compact ? "" : ` · ${PAY[a.payment]}${a.payment !== "plano" ? ` ${U.brl(a.price)}` : ""}`}${a.outsideHours ? " · fora do expediente" : ""}</small></span>${stChip(a.status)}</button>`;
   }).join("")}</div>`;
 }
 
@@ -114,6 +118,7 @@ function apptSheet(a, redraw, { ownerMode }) {
     <div class="card">
       <div class="plan-head"><div><div class="label">${U.esc(dShort(a.date))} · ${a.start} às ${a.end}</div><h3 style="margin-top:4px">${U.esc(a.serviceNames)}</h3></div>${stChip(a.status)}</div>
       <div class="row"><span>Barbeiro</span><span>${U.esc(a.barberName)}</span></div>
+      ${a.steps ? `<div class="row" style="align-items:flex-start"><span>Etapas</span><span style="text-align:right">${stepsTimes(a).map((x) => `${x.t === "mao" ? "✋" : "⏳"} ${x.from}–${x.to} ${x.label ? U.esc(x.label) : x.t === "mao" ? "mão na massa" : "pausa (livre)"}`).join("<br>")}</span></div>` : ""}
       <div class="row"><span>Pagamento</span><span>${PAY[a.payment]}${a.payment !== "plano" ? ` · ${U.brl(a.price)}` : ""}${a.troco ? ` · troco p/ ${U.esc(a.troco)}` : ""}</span></div>
       ${a.productOrder ? `<div class="row"><span>🛍️ ${a.productOrder.status === "entregue" ? "Levou" : "Vai levar"}</span><span>${a.productOrder.items.map((i) => `${i.qty}× ${U.esc(i.name)}`).join(", ")} · ${U.brl(a.productOrder.total)}${a.productOrder.payPlan ? " (junto com o plano)" : ""}</span></div>` : ""}
       ${a.fiado ? `<div class="row"><span>Junto com o plano</span><span><b>${U.brl(a.fiado.amount)}</b> (${U.esc(a.fiado.by || "")})</span></div>` : ""}
@@ -127,6 +132,7 @@ function apptSheet(a, redraw, { ownerMode }) {
     ${a.planFlag ? `<div class="alert red">${a.planFlag === "atrasado" ? "PIX ATRASADO: a mensalidade venceu dia 8. Pode atender e lembrar o cliente." : "Plano pausado por falta de pagamento: o corte sai como avulso."}</div>` : ""}
     <div class="stack">${acts.join("")}
       ${["marcado", "em_atendimento"].includes(a.status) && can("trocarServico") ? `<button class="btn ghost block" data-x="svc">Trocar serviço / acrescentar</button>` : ""}
+      ${["marcado", "aguardando_pagamento", "em_atendimento"].includes(a.status) && (ownerMode || can("trocarServico")) ? `<button class="btn ghost block" data-x="steps">${a.steps ? "Ajustar etapas e tempos" : "Ajustar tempo / pôr pausa"}</button>` : ""}
       ${(ownerMode ? ["marcado", "aguardando_pagamento", "em_atendimento", "atendido"].includes(a.status) : a.status === "marcado" && can("transferir")) ? `<button class="btn ghost block" data-x="transfer">${ownerMode ? "Trocar barbeiro" : "Pedir para um colega atender"}</button>` : ""}
       ${["em_atendimento", "atendido"].includes(a.status) && U.sellSheet && can("vender") ? `<button class="btn ghost block" data-x="sell">Registrar venda para este cliente</button>` : ""}
       ${a.clientPhone ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(a.clientPhone, `Olá, ${a.clientName.split(" ")[0]}! `)}">Chamar no WhatsApp</a>` : ""}
@@ -138,6 +144,7 @@ function apptSheet(a, redraw, { ownerMode }) {
   }
   const xs = (k) => sh.querySelector(`[data-x=${k}]`);
   if (xs("svc")) xs("svc").onclick = () => changeServiceSheet(a, redraw);
+  if (xs("steps")) xs("steps").onclick = () => stepsSheet(a, redraw, ownerMode);
   if (xs("transfer")) xs("transfer").onclick = () => transferSheet(a, redraw, ownerMode);
   if (xs("sell")) xs("sell").onclick = () => U.sellSheet({ id: a.clientId, name: a.clientName, apptId: a.id }, null, null, a.barberId);
   sh.querySelectorAll("[data-a]").forEach((b) => (b.onclick = async () => {
@@ -585,6 +592,60 @@ function barberSheet(b, after) {
 }
 function defaultHours() { const h = {}; for (let d = 0; d < 7; d++) h[d] = d === 0 ? null : { start: "09:00", end: "19:00", breakStart: "13:00", breakEnd: "14:00" }; return h; }
 
+// ---------- etapas da química (mão na massa x pausa com o produto agindo) ----------
+const STEP_TPL = [{ t: "mao", min: 40, label: "Corte e 1ª demão" }, { t: "pausa", min: 30 }, { t: "mao", min: 20, label: "2ª demão" }, { t: "pausa", min: 30 }, { t: "mao", min: 20, label: "Lavar e finalizar" }];
+function stepsEditor(steps) {
+  const tot = steps.reduce((a, x) => a + (+x.min || 0), 0);
+  return `<div class="steps-ed">${steps.map((x, j) => `<div class="step-row ${x.t}" data-j="${j}" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0;padding:8px;border:1px solid var(--field-line);border-radius:10px;${x.t === "pausa" ? "background:repeating-linear-gradient(135deg,transparent 0 8px,rgba(127,127,127,.08) 8px 16px)" : ""}"><b style="min-width:18px">${j + 1}.</b>
+      <select data-st="t" style="flex:1;min-width:0"><option value="mao" ${x.t === "mao" ? "selected" : ""}>✋ Mão na massa</option><option value="pausa" ${x.t === "pausa" ? "selected" : ""}>⏳ Pausa (livre)</option></select>
+      <input data-st="min" type="number" min="5" max="240" step="5" value="${x.min}" style="width:70px" aria-label="minutos"><small>min</small>
+      <input data-st="label" placeholder="${x.t === "mao" ? "ex.: 2ª demão" : "produto agindo"}" value="${U.esc(x.label || "")}" style="flex:1 1 100%;min-width:0;order:9">
+      <button type="button" class="btn small ghost" data-sdel="${j}" aria-label="Tirar etapa" ${steps.length <= 1 ? "disabled" : ""}>✕</button></div>`).join("")}
+    <div class="toolbar" style="margin:6px 0 0"><button type="button" class="btn small ghost" data-sadd="pausa">+ Pausa</button><button type="button" class="btn small ghost" data-sadd="mao">+ Mão na massa</button><span style="flex:1"></span><small>Total <b>${Math.floor(tot / 60) ? `${Math.floor(tot / 60)}h` : ""}${tot % 60 ? `${tot % 60}min` : ""}</b></small></div>
+    <p class="hint" style="margin:4px 0 0">Na pausa o barbeiro fica livre e a agenda aceita outro cliente que caiba inteiro nela. Comece e termine com mão na massa.</p></div>`;
+}
+function readSteps(box) {
+  return [...box.querySelectorAll(".step-row")].map((r) => ({ t: r.querySelector("[data-st=t]").value, min: +r.querySelector("[data-st=min]").value || 0, label: r.querySelector("[data-st=label]").value.trim() || undefined }));
+}
+/** Liga os botões do editor; onChange(novasEtapas) redesenha. */
+function bindSteps(box, onChange) {
+  box.querySelectorAll("[data-sdel]").forEach((b) => (b.onclick = () => { const l = readSteps(box); l.splice(+b.dataset.sdel, 1); onChange(l); }));
+  box.querySelectorAll("[data-sadd]").forEach((b) => (b.onclick = () => { const l = readSteps(box); l.push({ t: b.dataset.sadd, min: b.dataset.sadd === "pausa" ? 30 : 20 }); onChange(l); }));
+  box.querySelectorAll("[data-st=t],[data-st=min]").forEach((i) => (i.onchange = () => onChange(readSteps(box))));
+}
+/** Trechos ocupados (mão na massa) em minutos absolutos. */
+function handsOnAbs(a) {
+  const s0 = toMin(a.start);
+  if (!a.steps) return [[s0, s0 + a.dur]];
+  const out = []; let t = s0;
+  for (const x of a.steps) { if (x.t === "mao") out.push([t, t + x.min]); t += x.min; }
+  return out;
+}
+function stepsTimes(a) {
+  let t = toMin(a.start);
+  return (a.steps || []).map((x) => { const o = { ...x, from: toHHMM(t), to: toHHMM(t + x.min) }; t += x.min; return o; });
+}
+function stepsSheet(a, redraw, ownerMode) {
+  let steps = a.steps ? a.steps.map((x) => ({ ...x })) : [{ t: "mao", min: a.dur }];
+  const sh = U.openSheet("Etapas e tempos", `<div id="sbx"></div>`);
+  const box = sh.querySelector("#sbx");
+  const draw = () => {
+    const tot = steps.reduce((x, y) => x + (+y.min || 0), 0);
+    box.innerHTML = `<p class="note" style="margin-top:0">${U.esc(a.clientName)} · começa ${a.start}, termina <b>${toHHMM(toMin(a.start) + tot)}</b>. Põe ou tira demão e pausa, e muda o tempo de cada uma. Na pausa a agenda fica livre para outro cliente.</p>
+      <div class="steps-box">${stepsEditor(steps)}</div>
+      <button class="btn block" id="ssave" style="margin-top:12px">Salvar</button>`;
+    bindSteps(box.querySelector(".steps-box"), (l) => { steps = l; draw(); });
+    box.querySelector("#ssave").onclick = async (e) => {
+      steps = readSteps(box.querySelector(".steps-box"));
+      const btn = e.currentTarget; btn.disabled = true;
+      try { const r = await U.api("POST", `/agenda/appts/${a.date}/${a.id}/steps`, { steps }); U.toast("Etapas salvas."); await redraw(); apptSheet(r.appt, redraw, { ownerMode }); }
+      catch (err) { U.toast(err.message); btn.disabled = false; }
+    };
+  };
+  draw();
+}
+const stepsText = (steps) => steps.map((x) => `${x.t === "mao" ? "✋" : "⏳"} ${x.label ? `${U.esc(x.label)} ` : ""}${x.min}min`).join(" · ");
+
 // ---------- DONO: serviços e preços ----------
 async function ownerServices(el) {
   clearInterval(S.timer); S.mount = null;
@@ -600,7 +661,7 @@ async function ownerServices(el) {
         <div class="form">
           <label>Nome<input data-f="name" value="${U.esc(s.name)}"></label>
           <div class="three">
-            <label>Duração (min)<input data-f="dur" type="number" min="5" max="300" step="5" value="${s.dur}"></label>
+            <label>Duração (min)<input data-f="dur" type="number" min="5" max="600" step="5" value="${s.dur}" ${s.steps ? "readonly title=\"soma das etapas\"" : ""}></label>
             <label>Preço avulso (R$)<input data-f="price" inputmode="decimal" value="${reais(s.price)}"></label>
             <label>Preço assinante <span class="hint">vazio = igual</span><input data-f="priceSub" inputmode="decimal" value="${s.priceSub !== undefined ? reais(s.priceSub) : ""}"></label>
           </div>
@@ -608,10 +669,14 @@ async function ownerServices(el) {
           <div class="toolbar" style="margin:0">${plans.map((p) => `<label class="check"><input type="checkbox" data-plan="${p.id}" ${(s.plans || []).includes(p.id) ? "checked" : ""}> ${U.esc(p.name.replace("Plano ", ""))}</label>`).join("")}
             <label class="check"><input type="checkbox" data-f="extra" ${s.extra ? "checked" : ""}> É extra (oferecido junto)</label>
             <label class="check"><input type="checkbox" data-f="active" ${s.active !== false ? "checked" : ""}> Ativo</label></div>
+          <label class="check"><input type="checkbox" data-f="haspause" ${s.steps ? "checked" : ""}> Tem pausa (química: luzes, nevou, descoloração…)</label>
+          ${s.steps ? `<div class="steps-box" data-sb="${i}">${stepsEditor(s.steps)}</div>` : ""}
         </div></div>`).join("")}</div>
       <div class="toolbar"><button class="btn small ghost" id="add">+ Novo serviço</button><span style="flex:1"></span><button class="btn" id="save">Salvar serviços</button></div>`;
     bindPhotoBoxes(el, U.api, U.toast, (key, v) => { read(); if (v) media[key] = v; else delete media[key]; draw(); });
     el.querySelector("#add").onclick = () => { read(); list.push({ name: "", dur: 30, price: 0, plans: [], active: true }); draw(); };
+    el.querySelectorAll("[data-f=haspause]").forEach((c) => (c.onchange = () => { read(); draw(); }));
+    el.querySelectorAll("[data-sb]").forEach((box) => bindSteps(box, (l) => { read(); list[+box.dataset.sb].steps = l; list[+box.dataset.sb].dur = l.reduce((a, x) => a + x.min, 0); draw(); }));
     el.querySelector("#save").onclick = async () => {
       read();
       try { const r = await U.api("PUT", "/admin/agenda-settings", { services: list }); list = r.services.map((s) => ({ ...s })); U.toast("Serviços salvos."); draw(); }
@@ -626,6 +691,9 @@ async function ownerServices(el) {
       const ps = v("priceSub").value.trim(); if (ps) s.priceSub = centavos(ps); else delete s.priceSub;
       s.plans = [...c.querySelectorAll("[data-plan]:checked")].map((i) => i.dataset.plan);
       s.extra = v("extra").checked; s.active = v("active").checked;
+      const sb = c.querySelector("[data-sb]");
+      if (!v("haspause").checked) delete s.steps;
+      else { s.steps = sb ? readSteps(sb) : STEP_TPL.map((x) => ({ ...x })); s.dur = s.steps.reduce((a, x) => a + x.min, 0); }
       return s;
     });
   };
