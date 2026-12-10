@@ -166,9 +166,9 @@ async function ownerProducts(el) {
     const box = sh.querySelector("#cl");
     const rd = () => { cl = [...box.querySelectorAll("[data-ci]")].map((r) => ({ ...cl[+r.dataset.ci], name: r.querySelector("[data-cn]").value, drink: r.querySelector("[data-cd]").checked })); };
     const dr = () => {
-      box.innerHTML = `<p class="note" style="margin-top:0">Crie quantas quiser (ex.: Bebidas, Cervejas, Cabelo, Barba). Marque 🥤 nas que são da geladeira.</p>
+      box.innerHTML = `<p class="note" style="margin-top:0">Crie quantas quiser (ex.: Bebidas, Cervejas, Cabelo, Barba, Pele). Para produto (pomada, sérum…), deixe a caixa de bebida <b>desmarcada</b>.</p>
         ${cl.map((c, i) => `<div class="card" data-ci="${i}" style="margin:0 0 8px"><div class="form"><label>Nome<input data-cn maxlength="30" value="${U.esc(c.name)}"></label>
-          <div class="toolbar" style="margin:0"><label class="check"><input type="checkbox" data-cd ${c.drink ? "checked" : ""}> 🥤 Geladeira (bebida)</label><span style="flex:1"></span>
+          <div class="toolbar" style="margin:0"><label class="check"><input type="checkbox" data-cd ${c.drink ? "checked" : ""}> É bebida? <small style="opacity:.7">(entra na oferta de bebida)</small></label><span style="flex:1"></span>
           <button type="button" class="btn small ghost" data-cx="${i}">Apagar</button></div></div></div>`).join("")}
         <div class="toolbar"><button type="button" class="btn small ghost" id="cadd">+ Nova categoria</button><span style="flex:1"></span><button type="button" class="btn" id="csave">Salvar categorias</button></div>`;
       box.querySelector("#cadd").onclick = () => { rd(); cl.push({ name: "", drink: false }); dr(); box.querySelector(`[data-ci="${cl.length - 1}"] [data-cn]`)?.focus(); };
