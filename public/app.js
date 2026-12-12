@@ -2,11 +2,11 @@
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
 import { initAgenda } from "/agenda.js?v=21";
 import { initCliente } from "/cliente.js?v=12";
-import { initDonoExtras } from "/dono-extras.js?v=4";
+import { initDonoExtras } from "/dono-extras.js?v=5";
 import { initBarbeiro } from "/barbeiro.js?v=10";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=12";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
-import { initHistorico } from "/historico.js?v=1";
+import { initHistorico } from "/historico.js?v=2";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -417,7 +417,7 @@ const OWNER_MENU = [
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar pontos da fase de teste"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 

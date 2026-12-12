@@ -25,9 +25,35 @@ test("traz pontos da prévia: acha pelo celular, cria quem falta, pula teste e n
   assert.deepEqual(list.map((c) => [c.name, c.points, c.skip]), [["Jorge Teste", 999, true], ["Pedro Coutinho", 100, false], ["Thiago Bezerra", 30, false]]);
   const log = [];
   const r = await migrate(prod, prev, deps(log));
-  assert.deepEqual(r, { trazidos: 2, pontos: 130, criados: 1, pulados: 1 });
+  assert.deepEqual(r, { trazidos: 2, pontos: 130, criados: 1, pulados: 1, visitas: 0, fotos: 0, notas: 0 });
   assert.deepEqual(log, [["r1", 100], ["n4207", 30]]);
   assert.equal((await prod.get("users/r1")).birthDate, "1990-01-02");
   const r2 = await migrate(prod, prev, deps(log));
   assert.equal(r2.trazidos, 0, "não traz duas vezes");
+});
+
+test("leva o histórico de cortes: atendimentos sem valores, fotos só com autorização, observações", async () => {
+  const prev = _useMemoryStore(); const prod = _useMemoryStore();
+  const { visitIndex } = await import("../lib/historico.mjs");
+  await prev.set("users/p1", { id: "p1", role: "cliente", name: "Carlos Souza", phone: "5521977776666", photoConsent: { yes: true, via: "cliente" } });
+  await prev.set("users/p2", { id: "p2", role: "cliente", name: "Ana Lima", phone: "5521911112222" });
+  await prev.set("days/2026-12-10", { appts: {
+    a1: { id: "a1", date: "2026-12-10", clientId: "p1", clientName: "Carlos Souza", status: "atendido", barberName: "João", serviceNames: "Corte", price: 4000 },
+    a2: { id: "a2", date: "2026-12-10", clientId: "p2", clientName: "Ana Lima", status: "atendido", barberName: "Marcos", serviceNames: "Corte" },
+    a3: { id: "a3", date: "2026-12-10", clientId: "p1", status: "cancelado" } }, blocks: {} });
+  await prev.set("cuts/p1/2026-12-10~a1", { note: "Máquina 1", photos: ["f1"], by: "João" });
+  await prev.set("cutphotos/f1", { data: "data:image/jpeg;base64,AA==", clientId: "p1" });
+  await prev.set("cuts/p2/2026-12-10~a2", { note: "Tesoura", photos: ["f2"], by: "Marcos" }); // sem autorização: foto não vai
+  await prev.set("cutphotos/f2", { data: "data:image/jpeg;base64,AA==", clientId: "p2" });
+  await prev.set("cnotes/p1~", { items: [{ id: "n1", text: "Nuca alta", by: "Marcos", byId: "b2", at: "2026-12-11T10:00:00Z" }] });
+  const r = await migrate(prod, prev, deps([]));
+  assert.equal(r.visitas, 2); assert.equal(r.fotos, 1); assert.equal(r.notas, 1);
+  const to = "n6666";
+  const idx = await visitIndex(prod, to);
+  assert.deepEqual(idx, [{ date: "2026-12-10", apptId: "a1", legacy: true }]);
+  const cut = await prod.get(`cuts/${to}/2026-12-10~a1`);
+  assert.equal(cut.note, "Máquina 1"); assert.deepEqual(cut.photos, ["f1"]); assert.equal(cut.price, undefined);
+  assert.ok(await prod.get("cutphotos/f1")); assert.equal(await prod.get("cutphotos/f2"), null);
+  assert.equal((await prod.get(`cnotes/${to}~`)).items[0].text, "Nuca alta");
+  assert.equal((await prod.get(`users/${to}`)).photoConsent.yes, true);
 });

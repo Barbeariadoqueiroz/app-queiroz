@@ -149,9 +149,9 @@ async function ownerMigrate(el) {
     const r = await U.api("GET", "/admin/migrar");
     const keep = r.clients.filter((c) => !c.skip), withPts = keep.filter((c) => c.points > 0);
     const total = keep.reduce((a, c) => a + (c.points > 0 ? c.points : 0), 0);
-    el.innerHTML = `<h2 class="page-h">Levar pontos para o app oficial</h2>
-      ${r.preview ? `<p class="note" style="margin-top:0">Você está na <b>prévia</b>. Quando o app novo subir, o oficial vai trazer daqui os cadastros e os pontos dos clientes marcados como <b>Levar</b>. Desmarque os clientes de teste (ex.: Jorge): eles ficam só aqui.</p>`
-        : `<p class="note" style="margin-top:0">Traz da fase de teste (prévia) os cadastros e os pontos de quem foi marcado como "Levar". O cliente é achado pelo celular; quem não existe aqui é cadastrado. Os pontos entram como um lançamento só, "Pontos da fase de teste do app". Cada cliente só é trazido uma vez.</p>`}
+    el.innerHTML = `<h2 class="page-h">Levar clientes, pontos e histórico para o app oficial</h2>
+      ${r.preview ? `<p class="note" style="margin-top:0">Você está na <b>prévia</b>. Quando o app novo subir, o oficial vai trazer daqui os cadastros, os pontos e o histórico de cortes (atendimentos, fotos, anotações e observações) dos clientes marcados como <b>Levar</b>. Desmarque os clientes de teste (ex.: Jorge): eles ficam só aqui.</p>`
+        : `<p class="note" style="margin-top:0">Traz da fase de teste (prévia) os cadastros e os pontos de quem foi marcado como "Levar". O cliente é achado pelo celular; quem não existe aqui é cadastrado. Os pontos entram como um lançamento só, "Pontos da fase de teste do app". O histórico de cortes vem junto (atendimentos sem valores, anotações, observações e fotos de quem autorizou). Cada cliente só é trazido uma vez.</p>`}
       <div class="tiles"><div class="tile" style="cursor:default"><b>${keep.length}</b><span>Vão ser levados</span></div><div class="tile" style="cursor:default"><b>${total.toLocaleString("pt-BR")}</b><span>Pontos (${withPts.length} com saldo)</span></div><div class="tile" style="cursor:default"><b>${r.clients.length - keep.length}</b><span>De teste (ficam)</span></div></div>
       ${!r.preview && keep.some((c) => !c.done) ? `<button class="btn block" id="go">Trazer agora</button>` : ""}
       <div class="list">${r.clients.map((c) => `<div class="row" style="padding:10px 14px;align-items:center"><span><b>${U.esc(c.name)}</b><br><small>${c.phone ? `•••• ${c.phone.slice(-4)}` : "sem celular (não dá para levar)"} · ${c.points.toLocaleString("pt-BR")} pontos${c.done ? " · ✓ já trazido" : ""}</small></span>
@@ -161,8 +161,17 @@ async function ownerMigrate(el) {
     if (go) go.onclick = async () => {
       if (go.dataset.c !== "1") { go.dataset.c = "1"; go.textContent = "Toque de novo para confirmar"; return; }
       go.disabled = true;
-      try { const x = await U.api("POST", "/admin/migrar/trazer", {}); U.toast(`Pronto: ${x.trazidos} clientes, ${x.pontos.toLocaleString("pt-BR")} pontos (${x.criados} cadastros novos).`); draw(); }
-      catch (e) { go.disabled = false; U.toast(e.message); }
+      // em lotes pequenos, para cada pedido terminar rápido (fotos e histórico pesam)
+      const ids = keep.filter((c) => !c.done && c.phone).map((c) => c.id);
+      const t = { trazidos: 0, pontos: 0, criados: 0, visitas: 0, fotos: 0, notas: 0 };
+      try {
+        for (let i = 0; i < ids.length; i += 6) {
+          go.textContent = `Trazendo… ${Math.min(i + 6, ids.length)} de ${ids.length}`;
+          const x = await U.api("POST", "/admin/migrar/trazer", { ids: ids.slice(i, i + 6) });
+          for (const k of Object.keys(t)) t[k] += x[k] || 0;
+        }
+        U.toast(`Pronto: ${t.trazidos} clientes (${t.criados} novos), ${t.pontos.toLocaleString("pt-BR")} pontos, ${t.visitas} atendimentos, ${t.fotos} fotos e ${t.notas} observações.`); draw();
+      } catch (e) { go.disabled = false; go.textContent = "Continuar de onde parou"; U.toast(e.message); }
     };
   };
   await draw();

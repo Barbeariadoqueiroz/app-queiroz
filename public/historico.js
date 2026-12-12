@@ -49,7 +49,7 @@ async function historyBlock(el, opts) {
       <button class="btn small ghost" data-hx="note">+ Observação</button>
     </div>
     ${others.length ? `<details style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">Atendimentos anteriores (${others.length})</summary>
-      <ul class="history">${others.map((v) => `<li style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${dBR(v.date)}</b> · ${U.esc(v.barberName)}<small>${U.esc(v.serviceNames)}${v.who ? ` · ${U.esc(v.who)}` : ""}${v.durationMin ? ` · ${v.durationMin} min` : ""}</small></div></div>
+      <ul class="history">${others.map((v) => `<li style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${dBR(v.date)}</b>${v.legacy ? " (fase de teste)" : ""} · ${U.esc(v.barberName)}<small>${U.esc(v.serviceNames)}${v.who ? ` · ${U.esc(v.who)}` : ""}${v.durationMin ? ` · ${v.durationMin} min` : ""}</small></div></div>
         ${v.cut?.note ? `<div class="hist-cutnote small">${U.esc(v.cut.note)}</div>` : ""}${v.cut ? fotos(v.cut.photos) : ""}</li>`).join("")}</ul></details>` : ""}
   </div>`;
   // as folhas de foto/observação substituem a folha aberta: depois, reabre a de origem
