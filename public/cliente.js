@@ -351,6 +351,9 @@ export async function renderMore(me, shell) {
         <label>Data de nascimento<input name="birth" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" required></label>
         <button class="btn small" type="submit">Adicionar</button><p class="note" style="margin:0">Para colocar no plano, fale com a barbearia.</p></form></details>
     </section>
+    <section class="card" id="fotoCard"><div class="label">Foto do seu corte</div>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="fotoOk" disabled> <span>Autorizo a barbearia a tirar foto do meu corte para o meu histórico. Só a equipe vê, para o próximo barbeiro manter o mesmo padrão.</span></label>
+      <p class="note" id="fotoNote" style="margin-bottom:0">Você pode mudar quando quiser. Se desmarcar, as fotos guardadas são apagadas.</p></section>
     <section class="card"><div class="label">Seus dados e regras</div>
       <div class="stack" style="margin-top:8px"><button class="btn ghost block" id="terms">Termos de Uso e Privacidade</button>
       <a class="btn ghost block" target="_blank" rel="noopener" href="${U.wa(U.shopWhatsapp(), "Olá! Quero pedir uma cópia ou a exclusão dos meus dados do app.")}">Pedir meus dados ou exclusão</a></div></section>`);
@@ -360,6 +363,16 @@ export async function renderMore(me, shell) {
   }));
   const an = U.$app.querySelector("#anon"); if (an) an.onchange = () => U.api("POST", "/extras/challenge-anon", { anon: an.checked }).then(() => U.toast("Salvo.")).catch((e) => U.toast(e.message));
   U.$app.querySelector("#terms").onclick = showTermsSheet;
+  const fk = U.$app.querySelector("#fotoOk");
+  U.api("GET", "/historico/consentimento").then((r) => { fk.checked = !!r.consent?.yes; fk.disabled = false; }).catch(() => {});
+  fk.onchange = async () => {
+    fk.disabled = true;
+    try {
+      const r = await U.api("POST", "/historico/consentimento", { yes: fk.checked });
+      U.toast(fk.checked ? "Obrigado! Foto do corte autorizada." : r.removed ? `Pronto. ${r.removed} foto(s) apagada(s).` : "Pronto. A equipe não vai tirar foto.");
+    } catch (e) { fk.checked = !fk.checked; U.toast(e.message); }
+    fk.disabled = false;
+  };
   pushCard(document.getElementById("pushmore"), U);
   const df = U.$app.querySelector("#depf");
   df.birth.oninput = () => { const d = df.birth.value.replace(/\D/g, "").slice(0, 8); df.birth.value = d.length > 4 ? `${d.slice(0, 2)}/${d.slice(2, 4)}/${d.slice(4)}` : d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; };

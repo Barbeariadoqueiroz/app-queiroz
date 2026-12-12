@@ -1,11 +1,12 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=20";
-import { initCliente } from "/cliente.js?v=11";
+import { initAgenda } from "/agenda.js?v=21";
+import { initCliente } from "/cliente.js?v=12";
 import { initDonoExtras } from "/dono-extras.js?v=4";
 import { initBarbeiro } from "/barbeiro.js?v=10";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=12";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
+import { initHistorico } from "/historico.js?v=1";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -94,7 +95,9 @@ document.addEventListener("click", async (e) => {
 const homeFor = (role) => (role === "dono" ? "/painel" : role === "barbeiro" ? "/barbeiro" : "/app");
 let ME = null;
 const BB = initBarbeiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), me: () => ME?.user || {} });
+const HI = initHistorico({ api, esc, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet() });
 const AG = initAgenda({
+  hist: HI,
   sellPage: (...a) => BB.sellPage(...a), sellSheet: (...a) => BB.sellSheet(...a), commissionPage: (...a) => BB.commissionPage(...a), earnTable: (...a) => BB.earnTable(...a),
   api, esc, brl, toast, wa, maskPhone, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s),
   $app, me: () => ME?.user || {}, plans: () => CONFIG.plans, accessSheet: (r, n) => accessSheet(r, n),
@@ -680,6 +683,7 @@ function clientSheet(c) {
     </form>
     <div class="section-title"><h3>Histórico</h3></div>
     <div class="card" style="padding:6px 18px" id="hist"><div class="empty">Carregando…</div></div>
+    <div id="chx" style="margin-top:16px"></div>
     <div id="cx"></div><div id="cfi"></div>
     <div class="card" style="margin-top:16px"><div class="label">Cadastro</div>
       <p class="note" style="margin-top:6px">${c.active ? "Desativar tira o cliente das listas e da cobrança, e ele não entra mais no app. O histórico fica guardado e dá para reativar." : "Cliente desativado. Reative para voltar às listas e ao app."}</p>
@@ -707,6 +711,7 @@ function clientSheet(c) {
     } catch (err) { toast(err.message); }
   };
   if (!c) return;
+  HI.historyBlock(sh.querySelector("#chx"), { clientId: c.id, reopen: () => clientSheet(OWNER.data.clients.find((x) => x.id === c.id) || c) });
   DX.clientExtras(c, sh.querySelector("#cx"), async () => { await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); });
   DD.clientFiado(c, sh.querySelector("#cfi"), async () => { await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); });
 
