@@ -16,10 +16,11 @@ export const CODES = [
   { code: "{horario}", desc: "hora do horário", example: "15h" },
   { code: "{servico}", desc: "serviço marcado", example: "Corte" },
   { code: "{barbearia}", desc: "nome da barbearia", example: "Barbearia do Queiroz" },
+  { code: "{pontos}", desc: "pontos ganhos", example: "200" },
 ];
 
 // Grupos e mensagens, na ordem em que aparecem na tela.
-// `when` explica quando sai; `soon` = só funciona quando a agenda estiver no app.
+// `when` explica quando sai; `soon` = ainda não funciona no app (ex.: oferta de bebida).
 export const TEMPLATES = [
   { group: "Mensalidade (Pix)", items: [
     { id: "pix_a_vencer", title: "Lembrete antes do vencimento", when: "Dia 5 a 7, para quem ainda não pagou o mês.",
@@ -43,31 +44,41 @@ export const TEMPLATES = [
       codes: ["{cliente}", "{nome_completo}", "{link}", "{barbearia}"],
       text: "Olá, {cliente}! Aqui está o link para criar um novo código de acesso no app da {barbearia}: {link}\nO link vale por 7 dias." },
   ] },
-  { group: "Agenda (quando a agenda estiver no app)", items: [
-    { id: "lembrete_horario", title: "Lembrete antes do horário", when: "Notificação no celular, antes do horário marcado.", soon: true,
+  { group: "Avisos no celular (agenda)", items: [
+    { id: "lembrete_horario", title: "Lembrete antes do horário", when: "Notificação no celular, antes do horário marcado.",
       codes: ["{cliente}", "{barbeiro}", "{data}", "{horario}", "{servico}", "{barbearia}"],
       text: "Oi, {cliente}! Seu horário com o {barbeiro} é hoje às {horario}. Te esperamos na {barbearia}!" },
-    { id: "agradecimento_primeira", title: "Agradecimento na primeira visita", when: "Notificação quando o barbeiro finaliza o primeiro atendimento do cliente. Vai junto com o pedido de avaliação, numa mensagem só.", soon: true,
+    { id: "agradecimento_primeira", title: "Agradecimento na primeira visita", when: "Notificação quando o barbeiro finaliza o primeiro atendimento do cliente. Vai junto com o pedido de avaliação, numa mensagem só.",
       codes: ["{cliente}", "{nome_completo}", "{barbeiro}", "{servico}", "{barbearia}"],
       text: "Muito obrigado pela preferência, {cliente}! Foi um prazer receber você na {barbearia}. Conta pra gente como foi com o {barbeiro}? Sua opinião é muito importante." },
-    { id: "oferta_bebida", title: "Oferta de bebida durante o atendimento", when: "Notificação alguns minutos depois que o barbeiro toca Iniciar atendimento. Abre o catálogo de bebidas. No máximo uma vez por visita.", soon: true,
+    { id: "pedido_avaliacao", title: "Pedido de avaliação", when: "Notificação quando o barbeiro finaliza o atendimento (da 2ª visita em diante).",
+      codes: ["{cliente}", "{nome_completo}", "{barbeiro}", "{servico}", "{barbearia}"],
+      text: "Oi, {cliente}! Como foi seu atendimento com o {barbeiro}? Sua opinião é importante. Nos avalie agora." },
+    { id: "aniversario", title: "Feliz aniversário", when: "Notificação no dia do aniversário, às 10h, junto com os pontos de presente.",
+      codes: ["{cliente}", "{nome_completo}", "{pontos}", "{barbearia}"],
+      text: "Feliz aniversário, {cliente}! A {barbearia} te deu {pontos} pontos de presente. Aproveite!" },
+    { id: "oferta_bebida", title: "Oferta de bebida durante o atendimento", when: "Notificação alguns minutos depois que o barbeiro toca Iniciar atendimento. Abre o catálogo de bebidas. No máximo uma vez por visita. Sai na primeira checagem depois do prazo (pode atrasar uns minutos).",
       codes: ["{cliente}", "{barbeiro}", "{barbearia}"],
       text: "E aí, {cliente}, que tal uma bebida gelada enquanto o {barbeiro} finaliza? Toque aqui, escolha e a gente leva até você." },
-    { id: "ausencia_avulso", title: "Convite para quem sumiu (avulso)", when: "Cliente sem plano que passou do prazo sem vir.", soon: true,
+    { id: "convite_avisos", title: "Janela \"Quer receber avisos?\" no app", when: "Aparece sozinha quando o cliente abre o app e ainda não ligou os avisos (frequência logo abaixo, em Prazos).",
+      codes: ["{cliente}", "{pontos}", "{barbearia}"],
+      text: "Ative o aviso e ganhe {pontos} pontos, {cliente}! Você recebe bônus, cupons de desconto e novidades da {barbearia} em primeira mão, além do lembrete antes do seu horário." },
+    { id: "ausencia_avulso", title: "Convite para quem sumiu (avulso)", when: "Cliente sem plano que passou do prazo sem vir. Sai 1x por dia, às 10h, só se ele não tiver horário marcado.",
       codes: ["{cliente}", "{nome_completo}", "{dias}", "{link}", "{barbearia}"],
       text: "Sentimos sua falta, {cliente}! Já faz {dias} dias desde o seu último corte. Bora dar um tapa no visual? Agende pelo app: {link}" },
-    { id: "ausencia_assinante", title: "Convite para quem sumiu (assinante)", when: "Assinante que passou do prazo sem usar o plano.", soon: true,
+    { id: "ausencia_assinante", title: "Convite para quem sumiu (assinante)", when: "Assinante que passou do prazo sem usar o plano. Sai 1x por dia, às 10h, só se ele não tiver horário marcado.",
       codes: ["{cliente}", "{nome_completo}", "{dias}", "{plano}", "{link}", "{barbearia}"],
       text: "Oi, {cliente}! Seu {plano} está ativo e faz {dias} dias que você não vem. Aproveita, que já está pago! Agende pelo app: {link}" },
   ] },
 ];
 
 export const SETTINGS = [
-  { id: "lembreteMinutos", label: "Avisar quanto tempo antes do horário", unit: "minutos", min: 15, max: 1440, value: 60, soon: true },
-  { id: "bebidaMinutos", label: "Oferecer bebida depois do início do atendimento", unit: "minutos (0 = não oferecer)", min: 0, max: 60, value: 5, soon: true },
-  { id: "ausenciaDiasAvulso", label: "Convite para avulso depois de", unit: "dias sem vir", min: 7, max: 365, value: 30, soon: true },
-  { id: "ausenciaDiasAssinante", label: "Convite para assinante depois de", unit: "dias sem vir", min: 3, max: 90, value: 10, soon: true },
-  { id: "ausenciaRepetirDias", label: "Se continuar sem vir, mandar de novo depois de", unit: "dias (0 = não repetir)", min: 0, max: 365, value: 0, soon: true },
+  { id: "lembreteMinutos", label: "Avisar quanto tempo antes do horário", unit: "minutos", min: 15, max: 1440, value: 60 },
+  { id: "bebidaMinutos", label: "Oferecer bebida depois do início do atendimento", unit: "minutos (0 = não oferecer)", min: 0, max: 60, value: 5 },
+  { id: "perguntarAvisosDias", label: "Perguntar ao cliente se quer ligar os avisos", unit: "a cada X dias até ele ligar (0 = não perguntar)", min: 0, max: 30, value: 1 },
+  { id: "ausenciaDiasAvulso", label: "Convite para avulso depois de", unit: "dias sem vir", min: 7, max: 365, value: 30 },
+  { id: "ausenciaDiasAssinante", label: "Convite para assinante depois de", unit: "dias sem vir", min: 3, max: 90, value: 10 },
+  { id: "ausenciaRepetirDias", label: "Se continuar sem vir, mandar de novo depois de", unit: "dias (0 = não repetir)", min: 0, max: 365, value: 0 },
 ];
 
 const ALL = TEMPLATES.flatMap((g) => g.items);

@@ -1,6 +1,6 @@
 // Service worker simples: guarda a "casca" do app para abrir rápido. Nunca guarda /api.
-const CACHE = "queiroz-v6";
-const SHELL = ["/", "/style.css?v=4", "/app.js?v=6", "/messages.js?v=5", "/img/logo.png", "/img/icon-192.png", "/manifest.webmanifest"];
+const CACHE = "queiroz-v48";
+const SHELL = ["/", "/style.css?v=9", "/app.js?v=46", "/agenda.js?v=21", "/cliente.js?v=12", "/historico.js?v=2", "/avisos.js?v=3", "/dono-extras.js?v=5", "/barbeiro.js?v=10", "/dono-dinheiro.js?v=12", "/fotos.js?v=3", "/dono-avisos.js?v=9", "/messages.js?v=8", "/img/logo.png", "/img/icon-192.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -27,4 +27,18 @@ self.addEventListener("fetch", (e) => {
       })
       .catch(() => caches.match(e.request.mode === "navigate" ? "/" : e.request))
   );
+});
+
+// Avisos no celular (push)
+self.addEventListener("push", (e) => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || "Barbearia do Queiroz", { body: d.body || "", icon: "/img/icon-192.png", badge: "/img/icon-192.png", tag: d.tag, data: { url: d.url || "/" } }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "/", self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+    for (const c of list) if (c.url.startsWith(self.location.origin)) { c.focus(); return c.navigate(url); }
+    return self.clients.openWindow(url);
+  }));
 });
