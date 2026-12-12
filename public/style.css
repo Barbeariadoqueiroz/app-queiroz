@@ -336,3 +336,11 @@ fieldset.svc small { color: var(--muted); margin-left: auto; }
 .photo-box { display: flex; gap: 12px; align-items: center; margin: 0 0 12px; }
 .photo-box .ph { width: 96px; height: 96px; object-fit: cover; border-radius: 12px; flex: none; border: 1px solid var(--line); }
 .photo-box .ph.empty { display: grid; place-items: center; color: var(--muted); font-size: 13px; background: var(--bg); }
+
+/* Histórico de cortes */
+.hist-card .hist-note { display: grid; gap: 2px; margin: 6px 0; text-align: left; }
+.hist-card .hist-note small { color: var(--muted); }
+.hist-card .hist-note .link-btn { justify-self: start; padding: 0; margin: 0; font-size: 13px; }
+.hist-cutnote { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 4px 0 8px; font-size: 15px; }
+.hist-cutnote.small { font-size: 13px; padding: 6px 10px; }
+.cut-photos.big .ph { width: 104px; height: 130px; }

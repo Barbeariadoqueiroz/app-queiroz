@@ -130,6 +130,7 @@ function apptSheet(a, redraw, { ownerMode }) {
     </div>
     ${a.status === "em_atendimento" && a.startedAt ? `<div class="timer" id="timer"></div>` : ""}
     ${a.planFlag ? `<div class="alert red">${a.planFlag === "atrasado" ? "PIX ATRASADO: a mensalidade venceu dia 8. Pode atender e lembrar o cliente." : "Plano pausado por falta de pagamento: o corte sai como avulso."}</div>` : ""}
+    ${a.clientId && U.hist ? `<div id="chist"></div>` : ""}
     <div class="stack">${acts.join("")}
       ${["marcado", "em_atendimento"].includes(a.status) && can("trocarServico") ? `<button class="btn ghost block" data-x="svc">Trocar serviço / acrescentar</button>` : ""}
       ${["marcado", "aguardando_pagamento", "em_atendimento"].includes(a.status) && (ownerMode || can("trocarServico")) ? `<button class="btn ghost block" data-x="steps">${a.steps ? "Ajustar etapas e tempos" : "Ajustar tempo / pôr pausa"}</button>` : ""}
@@ -142,6 +143,8 @@ function apptSheet(a, redraw, { ownerMode }) {
     const tick = () => { if (!document.body.contains(tm)) return clearInterval(iv); const s = Math.floor((Date.now() - Date.parse(a.startedAt)) / 1000); tm.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
     const iv = setInterval(tick, 1000); tick();
   }
+  const href = ownerMode ? null : `${a.date}~${a.id}`;
+  if (a.clientId && U.hist) U.hist.historyBlock(sh.querySelector("#chist"), { clientId: a.clientId, ref: href, appt: a, reopen: () => apptSheet(a, redraw, { ownerMode }) });
   const xs = (k) => sh.querySelector(`[data-x=${k}]`);
   if (xs("svc")) xs("svc").onclick = () => changeServiceSheet(a, redraw);
   if (xs("steps")) xs("steps").onclick = () => stepsSheet(a, redraw, ownerMode);
@@ -156,7 +159,10 @@ function apptSheet(a, redraw, { ownerMode }) {
       const r = await U.api("POST", `/agenda/appts/${a.date}/${a.id}/${act === "finishFiado" ? "finish" : act}`, act === "finishFiado" ? { fiado: true } : {});
       U.toast({ start: "Atendimento iniciado.", finish: "Atendimento finalizado.", finishFiado: "Finalizado: vai junto com o plano.", fiado: "Vai junto com o plano do cliente.", noshow: "Falta registrada.", cancel: "Horário cancelado.", undo: "Desfeito." }[act]);
       await redraw();
-      if (act === "start") apptSheet(r.appt, redraw, { ownerMode }); else U.closeSheet();
+      if (act === "start") apptSheet(r.appt, redraw, { ownerMode });
+      // ao finalizar: já pede fotos e anotação do corte para o histórico (dá para pular)
+      else if ((act === "finish" || act === "finishFiado") && r.appt.clientId && U.hist) U.hist.cutSheet(r.appt, null, null, null, { ref: href });
+      else U.closeSheet();
     } catch (e) { U.toast(e.message); b.disabled = false; }
   }));
 }
