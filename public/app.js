@@ -6,6 +6,7 @@ import { initDonoExtras } from "/dono-extras.js?v=4";
 import { initBarbeiro } from "/barbeiro.js?v=7";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=8";
 import { initDonoAvisos } from "/dono-avisos.js?v=7";
+import { initDonoParceiros } from "/dono-parceiros.js?v=1";
 
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
@@ -104,6 +105,7 @@ const CL_UI = { api, esc, brl, toast, wa, go: (...a) => go(...a), shopWhatsapp: 
 const CL = initCliente(CL_UI);
 const DD = initDonoDinheiro({ api, esc, brl, toast });
 const DA = initDonoAvisos({ api, esc, brl, toast, wa });
+const DP = initDonoParceiros({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a) });
 const DX = initDonoExtras({ api, esc, brl, toast, wa, chip: (s) => chip(s), plans: () => CONFIG.plans });
 
 // ---------- roteamento ----------
@@ -112,6 +114,7 @@ async function render() {
   closeSheet();
   try {
     if (p.startsWith("/acesso/")) return renderAccess(decodeURIComponent(p.split("/")[2] || ""));
+    if (p.startsWith("/c/")) return renderPromo(decodeURIComponent(p.split("/")[2] || ""));
     if (p === "/entrar") return renderLogin();
     if (p === "/retorno") return renderReturn();
     let me;
@@ -150,11 +153,13 @@ function renderLogin(errorMsg = "") {
     <div class="help" id="helpbox" hidden>
       O acesso é liberado pela barbearia. Peça o seu link pelo WhatsApp: ele chega no seu celular e você cria o código na hora.
       <div style="margin-top:12px"><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero o link de acesso ao app da Barbearia do Queiroz.")}">Pedir acesso no WhatsApp</a></div>
+      <form id="gift" style="margin-top:14px;display:flex;gap:8px" novalidate><input name="code" placeholder="Tenho um código de presente" maxlength="16" autocapitalize="characters" style="flex:1;text-transform:uppercase"><button class="btn small" type="submit">Usar</button></form>
     </div>
   </section>`;
   const f = document.getElementById("f");
   f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
   document.getElementById("help").onclick = () => (document.getElementById("helpbox").hidden = false);
+  document.getElementById("gift").onsubmit = (e) => { e.preventDefault(); const c = e.target.code.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (c) go(`/c/${c}`); };
   document.getElementById("forgot").onclick = () => renderForgot(f.phone.value);
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -271,6 +276,59 @@ function renderBirth(user, err = "") {
     try { await api("POST", "/me/birthdate", { birthDate: f.birth.value, guardianOk: !!f.guardian?.checked }); render(); }
     catch (er) { renderBirth(user, er.message); }
   };
+}
+
+// ---------- cupom de parceiro (QR Code): cliente novo se cadastra sozinho ----------
+async function renderPromo(code) {
+  let info;
+  try { info = await api("GET", `/promo/${encodeURIComponent(code)}`); } catch { info = { valid: false, reason: "Não consegui abrir agora. Tente de novo em instantes." }; }
+  if (!info.valid) {
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt=""><h1>Cupom indisponível</h1>
+      <p class="sub">${esc(info.reason || "Esse cupom não vale mais.")}</p>
+      <div style="width:100%;max-width:360px;display:grid;gap:10px">
+        <a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero conhecer a Barbearia do Queiroz.")}">Falar com a barbearia no WhatsApp</a>
+        <a class="link" style="text-align:center" href="/entrar" data-go>Já sou cliente, quero entrar</a></div></section>`;
+    return;
+  }
+  const v = {};
+  const draw = (err = "") => {
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="Barbearia do Queiroz">
+      <p class="sub" style="margin-bottom:4px">🎁 Presente de <b>${esc(info.partner)}</b></p>
+      <h1 style="font-size:26px">${esc(info.label)}</h1>
+      <p class="sub">Faça seu cadastro e o desconto já aparece no seu primeiro agendamento pelo app. Vale por ${info.validDays} dias depois do cadastro${info.until ? `; cadastro até ${esc(info.until.split("-").reverse().join("/"))}` : ""}. Só para quem ainda não é cliente.</p>
+      <form id="f" novalidate>
+        ${err ? `<div class="err">${esc(err)}</div>` : ""}
+        <label>Nome e sobrenome<input name="name" autocomplete="name" required></label>
+        <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" required></label>
+        ${BIRTH_FIELD}
+        <label>Crie um código de 4 números <span class="hint">é com ele que você entra no app</span><input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
+        <label>Repita o código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
+        ${info.termsVersion ? `<label class="check" style="color:var(--head-soft)"><input type="checkbox" name="terms"> <span>Li e aceito os <a href="#" id="seeterms">Termos de Uso e a Política de Privacidade</a></span></label>` : ""}
+        <button class="btn block" type="submit">Cadastrar e pegar meu desconto</button>
+        <a class="link" style="text-align:center" href="/entrar" data-go>Já sou cliente, quero entrar</a>
+      </form></section>`;
+    const f = document.getElementById("f");
+    for (const k of ["name", "phone", "birth"]) if (v[k]) f[k].value = v[k];
+    f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
+    f.birth.addEventListener("input", (e) => (e.target.value = maskDate(e.target.value))); bindGuardian(f);
+    const st = document.getElementById("seeterms"); if (st) st.onclick = (e) => { e.preventDefault(); CL.showTermsSheet(); };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      Object.assign(v, { name: f.name.value, phone: f.phone.value, birth: f.birth.value });
+      if (f.name.value.trim().split(/\s+/).length < 2) return draw("Escreva seu nome e sobrenome.");
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(f.birth.value)) return draw("Informe a data de nascimento (dd/mm/aaaa).");
+      if (!/^\d{4}$/.test(f.pin.value)) return draw("O código precisa ter 4 números.");
+      if (f.pin.value !== f.pin2.value) return draw("Os dois códigos não são iguais.");
+      if (f.terms && !f.terms.checked) return draw("Para usar o app, aceite os Termos de Uso e a Política de Privacidade.");
+      const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
+      try {
+        await api("POST", `/promo/${encodeURIComponent(info.code)}`, { name: f.name.value, phone: f.phone.value, birthDate: f.birth.value, guardianOk: !!f.guardian?.checked, pin: f.pin.value, acceptTerms: !!f.terms?.checked });
+        toast("Pronto! Seu desconto está guardado. Agora é só escolher o horário.");
+        go("/app/agendar", true);
+      } catch (err) { draw(err.message); }
+    };
+  };
+  draw();
 }
 
 // ---------- primeiro acesso ----------
@@ -430,7 +488,7 @@ async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
-  ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
+  ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["parceiros", "Cupons de parceiro (QR Code)"], ["pessoas", "Aniversários, fiado e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar pontos da fase de teste"]]],
 ];
@@ -474,6 +532,7 @@ async function renderOwner(me) {
     if (sec === "atendimentos") return await DD.ownerVisits(el);
     if (sec === "pedidos") return await DA.ownerOrders(el);
     if (sec === "avisos") return await DA.ownerCampaigns(el);
+    if (sec === "parceiros") return await DP.ownerPartners(el);
     if (sec === "avisos-equipe") return await DA.ownerTeamNotices(el);
     if (sec === "comissao") return await DD.ownerBarberCommission(el, BB.commissionPage);
     if (sec === "produtos") return await DD.ownerProducts(el);
