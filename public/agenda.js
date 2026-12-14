@@ -444,6 +444,7 @@ async function renderBarber(me) {
   // barbeiro também recebe avisos (recados do dono): pergunta 1 vez por dia até ligar, sem pontos
   setTimeout(() => pushPrompt(U, 1, "Ligue os avisos no celular para receber na hora os recados da barbearia."), 1200);
   if (tab === "recado") return noticePage(shell, location.pathname.split("/")[3] || "");
+  if (tab === "duvidas") return U.faqPage(shell);
   if (tab === "vender" && !can("vender")) { U.$app.innerHTML = shell(`<div class="alert">O dono desligou a venda pelo app do barbeiro.</div>`); return; }
   if (tab === "vender") { U.$app.innerHTML = shell(`<div id="sellbox"></div>`); return U.sellPage(document.getElementById("sellbox"), me); }
   if (tab === "comissao") { U.$app.innerHTML = shell(`<div id="cmbox"></div>`); return U.commissionPage(document.getElementById("cmbox"), me); }

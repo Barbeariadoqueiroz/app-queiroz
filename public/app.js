@@ -1,8 +1,8 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=24";
-import { initCliente } from "/cliente.js?v=20";
-import { initDonoExtras } from "/dono-extras.js?v=12";
+import { initAgenda } from "/agenda.js?v=25";
+import { initCliente } from "/cliente.js?v=21";
+import { initDonoExtras } from "/dono-extras.js?v=14";
 import { initBarbeiro } from "/barbeiro.js?v=12";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -84,7 +84,19 @@ const STATE_CHIP = {
 const chip = (state) => { const [cls, txt] = STATE_CHIP[state] || ["neutral", state]; return `<span class="chip ${cls}">${esc(txt)}</span>`; };
 
 function topBar(sub) {
-  return `<header class="top"><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${esc(sub)}</span></div>${themeButton()}<button data-act="logout">Sair</button></header>`;
+  const base = location.pathname.startsWith("/barbeiro") ? "/barbeiro" : location.pathname.startsWith("/app") ? "/app" : "";
+  const help = base ? `<a href="${base}/duvidas" data-go class="help-q" aria-label="Dúvidas" title="Dúvidas">?</a>` : "";
+  return `<header class="top"><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${esc(sub)}</span></div>${help}${themeButton()}<button data-act="logout">Sair</button></header>`;
+}
+
+// Dúvidas (perguntas frequentes) do cliente e do barbeiro; o dono edita em Ajustes › Dúvidas
+async function faqPage(shell, target = $app) {
+  let items = [];
+  try { items = (await api("GET", "/faq")).items; } catch (e) { target.innerHTML = shell(`<div class="alert red">${esc(e.message)}</div>`); return; }
+  target.innerHTML = shell(`<h2 style="margin:4px 0 12px">Dúvidas</h2>
+    <div class="card faq">${items.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a).replace(/\n/g, "<br>")}</p></details>`).join("") || `<p class="note" style="margin:0">Nenhuma pergunta ainda.</p>`}</div>
+    <p class="note">Não achou a resposta?</p>
+    <a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Tenho uma dúvida sobre o app.")}">Falar no WhatsApp</a>`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -97,13 +109,13 @@ let ME = null;
 const BB = initBarbeiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), me: () => ME?.user || {} });
 const HI = initHistorico({ api, esc, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet() });
 const AG = initAgenda({
-  hist: HI,
+  hist: HI, faqPage: (sh) => faqPage(sh),
   sellPage: (...a) => BB.sellPage(...a), sellSheet: (...a) => BB.sellSheet(...a), commissionPage: (...a) => BB.commissionPage(...a), earnTable: (...a) => BB.earnTable(...a),
   api, esc, brl, toast, wa, maskPhone, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s),
   $app, me: () => ME?.user || {}, plans: () => CONFIG.plans, accessSheet: (r, n) => accessSheet(r, n),
 });
 
-const CL_UI = { api, esc, brl, toast, wa, go: (...a) => go(...a), shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
+const CL_UI = { faqPage: (sh) => faqPage(sh), api, esc, brl, toast, wa, go: (...a) => go(...a), shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
 const CL = initCliente(CL_UI);
 const DD = initDonoDinheiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet() });
 const DA = initDonoAvisos({ api, esc, brl, toast, wa });
@@ -452,11 +464,11 @@ function metaPlanosCard() {
 }
 
 const OWNER_MENU = [
-  ["Dia a dia", [["", "Agenda do dia"]]],
+  ["Dia a dia", [["", "Agenda do dia"], ["ajuda", "❓ Dúvidas: como usar o painel"]]],
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 
@@ -494,6 +506,8 @@ async function renderOwner(me) {
     if (sec === "migrar") return await DX.ownerMigrate(el);
     if (sec === "desafio") return await DX.ownerChallenge(el);
     if (sec === "presente") return await DX.ownerGift(el);
+    if (sec === "duvidas") return await DX.ownerFaq(el);
+    if (sec === "ajuda") { await faqPage((x) => x, el); el.insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:12px">Para mudar estas perguntas: <a href="/painel/duvidas" data-go>Ajustes › Dúvidas</a>.</p>`); return; }
     if (sec === "termos") return await DX.ownerTerms(el);
     if (sec === "pagar") return await DD.ownerPayouts(el);
     if (sec === "vendas") return await DD.ownerSales(el);

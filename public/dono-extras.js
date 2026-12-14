@@ -1,6 +1,6 @@
 // Telas do dono: avaliações, pontos e resgates, desafio do mês, termos, e extras da ficha do cliente.
 let U;
-export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerGift, ownerTerms, clientExtras, ownerMigrate }; }
+export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerGift, ownerFaq, ownerTerms, clientExtras, ownerMigrate }; }
 
 const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 const d2 = (iso) => (iso || "").slice(0, 10).split("-").reverse().join("/");
@@ -136,6 +136,38 @@ async function ownerChallenge(el) {
     const f = el.querySelector("#cf");
     try { await U.api("PUT", "/admin/challenge", { enabled: f.querySelector("[name=enabled]").checked, title: f.querySelector("[name=title]").value, rules: f.querySelector("[name=rules]").value, prizes: f.querySelector("[name=prizes]").value }); U.toast("Salvo."); } catch (e) { U.toast(e.message); }
   };
+}
+
+// Ajustes › Dúvidas: perguntas e respostas do app do cliente e do barbeiro
+let FAQ_TAB = "cliente";
+async function ownerFaq(el) {
+  const f = await U.api("GET", "/admin/faq");
+  const list = f[FAQ_TAB].map((x) => ({ ...x }));
+  const draw = () => {
+    el.innerHTML = `<h2 class="page-h">Dúvidas (perguntas frequentes)</h2>
+      <p class="note" style="margin-top:0">Aparecem no botão “?” do topo do app. No fim tem o botão “Falar no WhatsApp”.</p>
+      <div class="chips-pick" style="margin-bottom:10px">${[["cliente", "App do cliente"], ["barbeiro", "App do barbeiro"], ["dono", "Seu app (dono)"]].map(([k, l]) => `<button type="button" class="chip ${FAQ_TAB === k ? "" : "off"}" data-ft="${k}">${l}</button>`).join("")}</div>
+      ${list.map((x, i) => `<div class="card form" data-i="${i}">
+        <label>Pergunta<input data-q value="${U.esc(x.q)}"></label>
+        <label>Resposta<textarea data-a style="min-height:90px">${U.esc(x.a)}</textarea></label>
+        <div style="display:flex;gap:6px"><button type="button" class="btn small ghost" data-up ${i ? "" : "disabled"}>↑ Subir</button><button type="button" class="btn small ghost" data-down ${i < list.length - 1 ? "" : "disabled"}>↓ Descer</button><button type="button" class="btn small ghost" data-del style="margin-left:auto">Apagar</button></div></div>`).join("")}
+      <button type="button" class="btn block ghost" id="fadd">+ Nova pergunta</button>
+      <button type="button" class="btn block" id="fsave" style="margin-top:8px">Salvar</button>
+      <button type="button" class="link" id="freset" style="margin-top:8px">Voltar às perguntas padrão</button>`;
+    const read = () => el.querySelectorAll("[data-i]").forEach((c) => { const i = +c.dataset.i; list[i].q = c.querySelector("[data-q]").value; list[i].a = c.querySelector("[data-a]").value; });
+    el.querySelectorAll("[data-ft]").forEach((b) => (b.onclick = () => { FAQ_TAB = b.dataset.ft; ownerFaq(el); }));
+    el.querySelectorAll("[data-i]").forEach((c) => {
+      const i = +c.dataset.i;
+      c.querySelector("[data-up]").onclick = () => { read(); [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); };
+      c.querySelector("[data-down]").onclick = () => { read(); [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); };
+      c.querySelector("[data-del]").onclick = (e) => { if (e.target.dataset.c !== "1") { e.target.dataset.c = "1"; e.target.textContent = "Confirmar"; return; } read(); list.splice(i, 1); draw(); };
+    });
+    el.querySelector("#fadd").onclick = () => { read(); list.push({ q: "", a: "" }); draw(); el.querySelector(`[data-i="${list.length - 1}"] [data-q]`).focus(); };
+    el.querySelector("#fsave").onclick = async () => { read(); try { await U.api("PUT", "/admin/faq", { [FAQ_TAB]: list.filter((x) => x.q.trim() && x.a.trim()) }); U.toast("Salvo."); ownerFaq(el); } catch (e) { U.toast(e.message); } };
+    const rs = el.querySelector("#freset");
+    rs.onclick = async () => { if (rs.dataset.c !== "1") { rs.dataset.c = "1"; rs.textContent = "Confirmar: apaga as suas mudanças (todas as abas)"; return; } try { await U.api("POST", "/admin/faq/reset", {}); U.toast("Perguntas padrão de volta."); ownerFaq(el); } catch (e) { U.toast(e.message); } };
+  };
+  draw();
 }
 
 async function ownerTerms(el) {

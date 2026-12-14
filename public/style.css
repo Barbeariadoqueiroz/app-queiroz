@@ -344,3 +344,11 @@ fieldset.svc small { color: var(--muted); margin-left: auto; }
 .hist-cutnote { white-space: pre-wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 4px 0 8px; font-size: 15px; }
 .hist-cutnote.small { font-size: 13px; padding: 6px 10px; }
 .cut-photos.big .ph { width: 104px; height: 130px; }
+.top .help-q { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; border: 1px solid var(--head-line); color: var(--head-ink); border-radius: 999px; font-weight: 800; font-size: 17px; text-decoration: none; }
+.faq details { border-bottom: 1px solid var(--line, #e5e2da); padding: 12px 0; }
+.faq details:last-child { border-bottom: 0; }
+.faq summary { cursor: pointer; font-weight: 700; list-style: none; display: flex; justify-content: space-between; gap: 10px; }
+.faq summary::after { content: "+"; font-weight: 800; }
+.faq details[open] summary::after { content: "−"; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq p { margin: 8px 0 0; color: var(--muted, #555); line-height: 1.45; }

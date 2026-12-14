@@ -24,6 +24,7 @@ async function renderClientApp(me, tab, drawHome) {
       <a href="/app/mais" data-go class="${tab === "mais" ? "on" : ""}"><span>⭐</span>Pontos</a>
     </nav>`;
   if (tab === "indique") return renderIndique(me, shell);
+  if (tab === "duvidas") return U.faqPage(shell);
   if (tab === "agendar") return renderBook(me, shell);
   if (tab === "horarios") return renderMine(me, shell);
   if (tab === "mais") return renderMore(me, shell);
