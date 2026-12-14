@@ -2,7 +2,7 @@ import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar, catBar, b
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.
 let U;
-export function initDonoDinheiro(ui) { U = ui; return { ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerVisits, ownerBarberCommission, clientFiado, ownerPeople }; }
+export function initDonoDinheiro(ui) { U = ui; return { ownerCosts, ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerVisits, ownerBarberCommission, clientFiado, ownerPeople }; }
 
 const reais = (c) => (c / 100).toFixed(2).replace(".", ",");
 const cents = (v) => { const n = Number(String(v ?? "").replace(/\./g, "").replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -234,7 +234,9 @@ async function ownerMoney(el) {
         <div class="two"><label>Clientes novos no plano<input id="sgn" type="number" min="1" value="${m.goals.subGoal?.n ?? 10}"></label>
           <label>Bônus ao bater (R$)<input id="sgb" inputmode="decimal" value="${reais(m.goals.subGoal?.bonus ?? 10000)}"></label></div>
         <div class="hint">Conta quando o cliente paga o 1º mês. Quem fechou: o que você marcar na ficha do cliente (senão, quem cadastrou).</div>
-        <label>Meta da barbearia em planos por mês (R$)<input id="rvt" inputmode="decimal" value="${reais(m.goals.revenueTarget ?? 1000000)}"></label>
+        <div class="label-s" style="margin-top:8px">Degraus da meta de planos por mês (aparecem no Início)</div>
+        ${(m.goals.revenueSteps || []).map((x) => `<div class="two rstep"><label>Valor (R$)<input data-rv inputmode="decimal" value="${reais(x.v)}"></label><label>O que muda<input data-rl value="${U.esc(x.label || "")}"></label></div>`).join("")}
+        <div class="toolbar" style="margin:0"><button class="btn small ghost" id="addrs">+ Degrau</button></div>
       </div></div>
       <div class="card"><div class="label">Pagar junto com o plano</div><div class="form" style="margin-top:8px">
         <label>Limite padrão por cliente (R$)<input id="fdl" inputmode="decimal" value="${reais(m.fiadoDefaultLimit)}"></label>
@@ -243,13 +245,15 @@ async function ownerMoney(el) {
       <button class="btn" id="save">Salvar</button>`;
     const tiers = () => [...el.querySelectorAll(".tier")].map((r) => ({ n: Number(r.querySelector("[data-t=n]").value), bonus: cents(r.querySelector("[data-t=bonus]").value) || 0 }));
     el.querySelector("#addt").onclick = () => { m.goals.tiers = tiers(); const last = m.goals.tiers[m.goals.tiers.length - 1]; m.goals.tiers.push({ n: (last?.n || 80) + 20, bonus: (last?.bonus || 10000) + 10000 }); draw(); };
+    const rsteps = () => [...el.querySelectorAll(".rstep")].map((x) => ({ v: cents(x.querySelector("[data-rv]").value) || 0, label: x.querySelector("[data-rl]").value })).filter((x) => x.v > 0);
+    el.querySelector("#addrs").onclick = () => { m.goals.tiers = tiers(); m.goals.revenueSteps = [...rsteps(), { v: 0, label: "" }]; draw(); };
     const dl = el.querySelector("#delt"); if (dl) dl.onclick = () => { m.goals.tiers = tiers().slice(0, -1); draw(); };
     el.querySelector("#save").onclick = async () => {
       try {
         const barberRates = {}; el.querySelectorAll("[data-br]").forEach((i) => { if (i.value.trim() !== "") barberRates[i.dataset.br] = Number(i.value); });
         m = await U.api("PUT", "/admin/money-settings", { rate: Number(el.querySelector("#rate").value), barberRates, rateFrom: el.querySelector("#rfrom").value, planDivisor: Number(el.querySelector("#div").value), fifthDivides: el.querySelector("#fifth").checked,
           fiadoDefaultLimit: cents(el.querySelector("#fdl").value) || 0,
-          goals: { enabled: el.querySelector("#gon").checked, tiers: tiers().sort((a, b) => a.n - b.n), minRating: Number(el.querySelector("#minr").value.replace(",", ".")), newSubBonus: 0, subGoal: { n: Number(el.querySelector("#sgn").value) || 10, bonus: cents(el.querySelector("#sgb").value) || 0 }, revenueTarget: cents(el.querySelector("#rvt").value) || 0 } });
+          goals: { enabled: el.querySelector("#gon").checked, tiers: tiers().sort((a, b) => a.n - b.n), minRating: Number(el.querySelector("#minr").value.replace(",", ".")), newSubBonus: 0, subGoal: { n: Number(el.querySelector("#sgn").value) || 10, bonus: cents(el.querySelector("#sgb").value) || 0 }, revenueSteps: rsteps() } });
         U.toast("Salvo."); draw();
       } catch (e) { U.toast(e.message); }
     };
@@ -415,4 +419,72 @@ function ownerPeople(el, data, openClient) {
         ${[d.a, d.b].map((x) => `<div class="row" style="border:0;padding:4px 0"><span>${U.esc(x.name)} · ${U.esc(x.phoneLabel || "sem celular")} · ${U.esc(x.planName)}</span><button class="btn small ghost" data-open="${x.id}">Abrir</button></div>`).join("")}</div>`).join("") || `<p class="note">Nenhum repetido encontrado.</p>`}
       <p class="note">Para resolver: abra o cadastro que sobrou (normalmente o sem celular ou sem plano) e use "Desativar". Juntar o histórico dos dois automaticamente ainda não existe.</p></div>`;
   el.querySelectorAll("[data-open]").forEach((x) => (x.onclick = () => openClient(x.dataset.open)));
+}
+
+// ---------- Custos de material (CMV) e margem ----------
+async function ownerCosts(el) {
+  let r = await U.api("GET", "/admin/custos");
+  let list = r.list.map((x) => ({ ...x }));
+  const pct = (v) => (v === null || v === undefined ? "—" : `${String(v).replace(".", ",")}%`);
+  const draw = () => {
+    const m = r.margin;
+    const live = list.reduce((a, x) => a + (x.packQty ? (x.packPrice / x.packQty) * (x.perClient ?? 1) : 0), 0);
+    const cmvBad = live > r.planCMV, mBad = m && m.margem !== null && m.margem < r.marginMin;
+    el.innerHTML = `<h2 class="page-h">Custos de material e margem</h2>
+      <p class="note" style="margin-top:0">Toda vez que comprar, troque o preço pago e a quantidade do item. O custo por cliente se recalcula sozinho.</p>
+      <div class="tiles" style="grid-template-columns:repeat(2,1fr)">
+        <div class="tile" style="cursor:default${cmvBad ? ";border-color:var(--red,#c00)" : ""}"><b>${U.brl(Math.round(live))}</b><span>Material por cliente<br><small>para planejar: ${U.brl(r.planCMV)}</small></span></div>
+        <div class="tile" style="cursor:default${mBad ? ";border-color:var(--red,#c00)" : ""}"><b>${pct(m?.margem)}</b><span>Margem do mês<br><small>mínimo: ${r.marginMin}%</small></span></div>
+      </div>
+      ${cmvBad ? `<div class="alert red">O material por cliente passou de ${U.brl(r.planCMV)}.</div>` : ""}
+      ${mBad ? `<div class="alert red">A margem do mês está abaixo de ${r.marginMin}%.</div>` : ""}
+      ${m ? `<div class="card"><div class="label">Mês do plano: ${m.from.slice(8)}/${m.from.slice(5, 7)} a ${m.to.slice(8)}/${m.to.slice(5, 7)} (${m.done} de ${m.full} dias)</div>
+        <div class="row"><span>Avulso atendido</span><span>${U.brl(m.avulso)}</span></div>
+        <div class="row"><span>Planos (proporcional aos dias)</span><span>${U.brl(m.planos)}</span></div>
+        <div class="row total"><span>Faturamento dos serviços</span><span>${U.brl(m.receita)}</span></div>
+        <div class="row"><span>Comissão dos barbeiros</span><span>− ${U.brl(m.comissao)}</span></div>
+        <div class="row"><span>Material (${m.clients} clientes × ${U.brl(m.cmv)})</span><span>− ${U.brl(m.material)}</span></div>
+        <div class="row total"><span>Sobra para a barbearia</span><span>${U.brl(m.sobra)} · ${pct(m.margem)}</span></div>
+        <p class="note" style="margin:6px 0 0">Só serviços (produtos têm a conta deles em Vendas e estoque). Planos = soma dos planos ativos (${U.brl(m.planosMes)} no mês). Atualiza a cada hora.</p></div>` : ""}
+      <div class="card"><div class="label">Materiais</div>
+        ${list.map((x, i) => { const per = x.packQty ? x.packPrice / x.packQty : 0; return `<div class="mat" data-i="${i}" style="border-bottom:1px solid var(--field-line);padding:10px 0">
+          <div style="display:flex;gap:8px;align-items:center"><input data-m="name" value="${U.esc(x.name)}" style="flex:1;min-width:0;font-weight:600">${x.id ? `<button type="button" class="btn small" data-buy="${i}">Comprei</button>` : ""}<button type="button" class="btn small ghost" data-del="${i}" aria-label="Tirar">✕</button></div>
+          <div class="buybox" data-bb="${i}" hidden style="margin-top:6px;padding:8px;border-radius:10px;background:var(--surface-2,rgba(127,127,127,.08))"><div class="two"><label>Quanto paguei (R$)<input data-b="p" inputmode="decimal"></label><label>Quantidade que veio<input data-b="q" inputmode="decimal" value="${String(x.packQty).replace(".", ",")}"></label></div>
+            <button type="button" class="btn small block" data-bsave="${i}" style="margin-top:6px">Registrar compra</button></div>
+          <div class="three" style="margin-top:6px"><label>Paguei (R$)<input data-m="packPrice" inputmode="decimal" value="${reais(x.packPrice)}"></label>
+            <label>Quantidade<input data-m="packQty" inputmode="decimal" value="${String(x.packQty).replace(".", ",")}"></label>
+            <label>Usa por cliente<input data-m="perClient" inputmode="decimal" value="${String(x.perClient ?? 1).replace(".", ",")}"></label></div>
+          <small>${U.brl(Math.round(per * 100) / 100)} cada · <b>${U.brl(Math.round(per * (x.perClient ?? 1)))}</b> por cliente</small></div>`; }).join("")}
+        <div class="toolbar" style="margin:8px 0 0"><button class="btn small ghost" id="addm">+ Item</button></div></div>
+      ${r.history ? `<div class="card"><div class="label">Gasto real por cliente (pelas compras)</div>
+        ${r.history.months.map((h) => `<div class="row"><span>${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][+h.month.slice(5) - 1]}/${h.month.slice(2, 4)} · ${U.brl(h.spent)} ÷ ${h.clients} clientes</span><b>${h.perClient === null ? "—" : U.brl(h.perClient)}</b></div>`).join("")}
+        <div class="row total"><span>Média dos 4 meses</span><span>${r.history.avg === null ? "—" : U.brl(r.history.avg)}</span></div>
+        <p class="note" style="margin:6px 0 0">É o que você realmente gastou, já contando quem não tomou café ou não usou algo. Compra grande num mês sobe aquele mês: olhe a média. Só conta o que for lançado em "Comprei".</p></div>` : ""}
+      <div class="card form"><div class="label">Alertas</div>
+        <div class="two"><label>Material por cliente para planejar (R$)<input id="pcmv" inputmode="decimal" value="${reais(r.planCMV)}"></label>
+          <label>Margem mínima (%)<input id="mmin" inputmode="decimal" value="${r.marginMin}"></label></div></div>
+      <button class="btn block" id="msave">Salvar</button>
+      ${r.buys.length ? `<details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">Compras e mudanças de preço (${r.buys.length})</summary>
+        <ul class="history">${r.buys.map((b) => `<li><div><b>${U.esc(b.name)}</b><small>${b.date.slice(8)}/${b.date.slice(5, 7)} · ${b.adjust ? "ajuste:" : ""} paguei ${U.brl(b.packPrice)} por ${String(b.packQty).replace(".", ",")}</small></div><span>${b.before !== null ? `${U.brl(Math.round(b.before))} → ` : ""}<b>${U.brl(Math.round(b.after))}</b> cada</span></li>`).join("")}</ul></details>` : ""}`;
+    const num = (v) => Number(String(v).replace(",", ".")) || 0;
+    const read = () => { list = [...el.querySelectorAll(".mat")].map((row) => { const g = (k) => row.querySelector(`[data-m=${k}]`).value; return { ...list[+row.dataset.i], name: g("name"), packPrice: cents(g("packPrice")) || 0, packQty: num(g("packQty")), perClient: num(g("perClient")) }; }); };
+    el.querySelectorAll(".mat [data-m]").forEach((i) => (i.onchange = () => { read(); draw(); }));
+    el.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { read(); list.splice(+b.dataset.del, 1); draw(); }));
+    el.querySelectorAll("[data-buy]").forEach((b) => (b.onclick = () => { const bx = el.querySelector(`[data-bb="${b.dataset.buy}"]`); bx.hidden = !bx.hidden; if (!bx.hidden) bx.querySelector("[data-b=p]").focus(); }));
+    el.querySelectorAll("[data-bsave]").forEach((b) => (b.onclick = async () => {
+      const i = +b.dataset.bsave, bx = el.querySelector(`[data-bb="${i}"]`);
+      b.disabled = true;
+      try { await U.api("POST", "/admin/custos/compra", { id: list[i].id, packPrice: cents(bx.querySelector("[data-b=p]").value), packQty: num(bx.querySelector("[data-b=q]").value) });
+        r = await U.api("GET", "/admin/custos"); list = r.list.map((x) => ({ ...x })); U.toast("Compra registrada."); draw(); }
+      catch (err) { U.toast(err.message); b.disabled = false; }
+    }));
+    el.querySelector("#addm").onclick = () => { read(); list.push({ name: "", packPrice: 0, packQty: 1, perClient: 1 }); draw(); };
+    el.querySelector("#msave").onclick = async (e) => {
+      read(); e.currentTarget.disabled = true;
+      try { await U.api("PUT", "/admin/custos", { list, planCMV: cents(el.querySelector("#pcmv").value) || 0, marginMin: num(el.querySelector("#mmin").value) });
+        r = await U.api("GET", "/admin/custos"); list = r.list.map((x) => ({ ...x })); U.toast("Salvo."); draw(); }
+      catch (err) { U.toast(err.message); e.currentTarget.disabled = false; }
+    };
+  };
+  draw();
 }

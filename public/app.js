@@ -4,7 +4,7 @@ import { initAgenda } from "/agenda.js?v=22";
 import { initCliente } from "/cliente.js?v=12";
 import { initDonoExtras } from "/dono-extras.js?v=6";
 import { initBarbeiro } from "/barbeiro.js?v=12";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=13";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=15";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
 
@@ -414,16 +414,16 @@ async function loadOwner() { [OWNER.data, OWNER.metas] = await Promise.all([api(
 function metaPlanosCard() {
   const m = OWNER.metas; if (!m || !m.target) return "";
   const pct = Math.min(100, Math.round((m.revenue / m.target) * 100));
-  return `<details class="card" style="margin-bottom:10px"><summary style="cursor:pointer;list-style:none"><div class="label">Meta de planos</div>
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin:4px 0"><b style="font-size:18px">${brl(m.revenue)}</b><small>de ${brl(m.target)} por mês · ${m.subs} no plano</small></div>
-    <div class="bar"><span style="width:${pct}%"></span></div><small>${m.revenue >= m.target ? "Meta batida!" : `Faltam ${brl(m.target - m.revenue)} (uns ${Math.ceil((m.target - m.revenue) / 10000)} planos de R$ 100)`} · toque para ver por barbeiro</small></summary>
-    <div style="margin-top:8px">${m.barbers.map((b) => `<div class="row"><span>${esc(b.name)}</span><span><b>${b.done}</b> de ${m.subGoal.n} novos${b.done >= m.subGoal.n ? " ✓" : ""}</span></div>`).join("")}
+  return `${(m.alerts || []).map((t) => `<a class="alert red" style="display:block;text-decoration:none" href="/painel/custos" data-go><b>${esc(t)}</b> · toque para ver</a>`).join("")}<details class="card" style="margin-bottom:10px"><summary style="cursor:pointer;list-style:none"><div class="label">Meta de planos</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin:4px 0"><b style="font-size:18px">${brl(m.revenue)}</b><small>de ${brl(m.target)} por mês · ${m.subs} no plano</small></div>${m.stepLabel ? `<small>Próximo degrau: <b>${esc(m.stepLabel)}</b></small>` : ""}
+    <div class="bar"><span style="width:${pct}%"></span></div><small>${m.revenue >= m.target ? "Meta batida!" : `Faltam ${brl(m.target - m.revenue)} (uns ${Math.ceil((m.target - m.revenue) / (m.avgPlan || 11000))} planos)`} · toque para ver por barbeiro</small></summary>
+    <div style="margin-top:8px">${(m.steps || []).length > 1 ? `<div class="label-s">Degraus</div>${m.steps.map((x) => `<div class="row"><span>${m.revenue >= x.v ? "✓ " : ""}${esc(x.label || "")}</span><span>${brl(x.v)}</span></div>`).join("")}<div class="label-s" style="margin-top:8px">Clientes novos no plano</div>` : ""}${m.barbers.map((b) => `<div class="row"><span>${esc(b.name)}</span><span><b>${b.done}</b> de ${m.subGoal.n} novos${b.done >= m.subGoal.n ? " ✓" : ""}</span></div>`).join("")}
     <p class="note" style="margin:6px 0 0">Clientes novos no plano do dia ${m.from.slice(8)}/${m.from.slice(5, 7)} ao dia ${m.to.slice(8)}/${m.to.slice(5, 7)} (contam no 1º pagamento). Quem bater ${m.subGoal.n} ganha ${brl(m.subGoal.bonus)}.</p></div></details>`;
 }
 
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
-  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
+  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
@@ -457,6 +457,7 @@ async function renderOwner(me) {
     if (sec === "permissoes") return await AG.ownerPerms(el);
     if (sec === "vender") return await BB.sellPage(el, { user: ME.user });
     if (sec === "servicos") return await AG.ownerServices(el);
+    if (sec === "custos") return await DD.ownerCosts(el);
     if (sec === "horario") return await AG.ownerShop(el);
     if (sec === "avaliacoes") return await DX.ownerRatings(el);
     if (sec === "pontos") return await DX.ownerPoints(el);
