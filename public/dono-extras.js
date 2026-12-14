@@ -72,6 +72,16 @@ async function ownerChallenge(el) {
       ${r.referrals.length ? `<details><summary style="cursor:pointer;font-weight:600">Indicações (${r.referrals.length})</summary><ul class="history">${r.referrals.map((x) => `<li><span>${U.esc(x.name)} <small>${d2(x.date)} · ${x.status === "ok" ? "contou" : "recusada"}</small></span>
         <button class="btn small ghost" data-ref="${x.referred}|${x.status === "ok" ? 0 : 1}">${x.status === "ok" ? "Recusar (suspeita)" : "Aprovar"}</button></li>`).join("")}</ul></details>` : ""}
       <p class="note">A indicação entra quando o indicado paga o 1º mês. Para ligar a indicação, abra a ficha do cliente novo e coloque o código de quem indicou.</p></div>
+    ${(() => { const rd = s.refDiscount || { on: false, type: "fixo", value: 0 }; return `<div class="card form" id="rdf"><div class="label">Indicou, fechou, ganhou</div>
+      <p class="note" style="margin-top:0">Quando o amigo indicado paga o 1º mês, quem indicou (se for assinante) ganha desconto na próxima mensalidade. Indicou 3, ganha 3 vezes. Além dos pontos e do ranking.</p>
+      <label class="check"><input type="checkbox" id="rdon" ${rd.on ? "checked" : ""}> Ligado</label>
+      <div class="three" style="grid-template-columns:1fr 1fr"><label>Tipo<select id="rdtype"><option value="fixo" ${rd.type !== "pct" ? "selected" : ""}>Valor (R$)</option><option value="pct" ${rd.type === "pct" ? "selected" : ""}>% do plano</option></select></label>
+      <label>Quanto<input id="rdval" inputmode="decimal" value="${rd.type === "pct" ? rd.value : (rd.value / 100).toFixed(2).replace(".", ",")}"></label></div>
+      <p class="note">Pix: o desconto sai sozinho no próximo Pix do plano (fica no mínimo R$1 a pagar; o que sobrar passa para o mês seguinte). Cartão: a assinatura não muda sozinha, então aparece abaixo em “Descontos a dar”.</p>
+      <button class="btn" id="rdsave" type="button">Salvar desconto</button></div>`; })()}
+    <div class="card"><div class="label">Descontos a dar (${(r.credits || []).length})</div>
+      ${(r.credits || []).length ? `<ul class="history">${r.credits.map((c) => `<li><div><b>${U.esc(c.name)}</b><small>${c.card ? "Cartão: dar à mão (ex.: estornar parte ou abater no avulso)" : "Pix: sai sozinho no próximo Pix do plano"}</small></div>
+        <span style="display:flex;gap:6px;align-items:center"><b>${U.brl(c.amount)}</b><button class="btn small ghost" data-cr="${c.uid}">Já dei</button></span></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Ninguém com desconto para usar agora.</p>`}</div>
     <div class="card form" id="cf">
       <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> Desafio ligado (aparece no app do cliente)</label>
       <label>Título<input name="title" value="${U.esc(s.title)}"></label>
@@ -79,6 +89,14 @@ async function ownerChallenge(el) {
       <label>Prêmios <span class="hint">uma linha por prêmio</span><textarea name="prizes" style="min-height:110px">${U.esc(s.prizes)}</textarea></label>
       <button class="btn" id="save" type="button">Salvar desafio</button></div>`;
   el.querySelectorAll("[data-ref]").forEach((b) => (b.onclick = async () => { const [id, ok] = b.dataset.ref.split("|"); try { await U.api("POST", `/admin/challenge/referral/${r.month}/${id}`, { ok: ok === "1" }); ownerChallenge(el); } catch (e) { U.toast(e.message); } }));
+  el.querySelectorAll("[data-cr]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
+    try { await U.api("POST", `/admin/challenge/credit/${b.dataset.cr}`, {}); U.toast("Desconto marcado como dado."); ownerChallenge(el); } catch (e) { U.toast(e.message); }
+  }));
+  el.querySelector("#rdsave").onclick = async () => {
+    const type = el.querySelector("#rdtype").value; const raw = Number(String(el.querySelector("#rdval").value).replace(/\./g, "").replace(",", ".")) || 0;
+    try { await U.api("PUT", "/admin/challenge", { refDiscount: { on: el.querySelector("#rdon").checked, type, value: type === "pct" ? Math.round(raw) : Math.round(raw * 100) } }); U.toast("Desconto salvo."); ownerChallenge(el); } catch (e) { U.toast(e.message); }
+  };
   el.querySelector("#save").onclick = async () => {
     const f = el.querySelector("#cf");
     try { await U.api("PUT", "/admin/challenge", { enabled: f.querySelector("[name=enabled]").checked, title: f.querySelector("[name=title]").value, rules: f.querySelector("[name=rules]").value, prizes: f.querySelector("[name=prizes]").value }); U.toast("Salvo."); } catch (e) { U.toast(e.message); }

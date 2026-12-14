@@ -1,8 +1,8 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
 import { initAgenda } from "/agenda.js?v=22";
-import { initCliente } from "/cliente.js?v=13";
-import { initDonoExtras } from "/dono-extras.js?v=6";
+import { initCliente } from "/cliente.js?v=14";
+import { initDonoExtras } from "/dono-extras.js?v=7";
 import { initBarbeiro } from "/barbeiro.js?v=12";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -327,7 +327,7 @@ function renderClient(me) {
     const red = ["atrasado", "pausado"].includes(s.state);
     const deps = me.dependents || [];
     const payBtn = me.payTotal
-      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(me.payTotal)}${s.payCycle ? ` (${esc(s.payCycleLabel)})` : ""}</button>${me.payTotal !== (s.payCycle ? u.price : 0) ? `<p class="note">Inclui ${[deps.some((d) => d.payCycle) ? "a mensalidade dos seus dependentes" : "", me.fiado?.balance ? `o que ficou para pagar junto com o plano (${brl(me.fiado.balance)})` : ""].filter(Boolean).join(" e ")}.</p>` : ""}
+      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(me.payTotal)}${s.payCycle ? ` (${esc(s.payCycleLabel)})` : ""}</button>${me.payTotal !== (s.payCycle ? u.price : 0) ? `<p class="note">Inclui ${[deps.some((d) => d.payCycle) ? "a mensalidade dos seus dependentes" : "", me.fiado?.balance ? `o que ficou para pagar junto com o plano (${brl(me.fiado.balance)})` : "", me.payDiscount ? `${brl(me.payDiscount)} de desconto por indicação` : ""].filter(Boolean).join(" e ")}.</p>` : ""}
          <p class="note">Abre o pagamento seguro da InfinitePay (Pix ou cartão). A confirmação chega sozinha no app.</p>`
       : "";
     const fi = me.fiado && (me.fiado.enabled || me.fiado.balance) ? `<div class="card"><div class="label">Minha conta na barbearia</div>
