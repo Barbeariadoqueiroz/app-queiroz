@@ -455,6 +455,7 @@ async function ownerCosts(el) {
             <label>Qtd. que veio<input data-m="packQty" style="width:100%" inputmode="decimal" value="${String(x.packQty).replace(".", ",")}"></label>
             <label>Usa p/ cliente<input data-m="perClient" style="width:100%" inputmode="decimal" value="${String(x.perClient ?? 1).replace(".", ",")}"></label></div>
           <small>${U.brl(Math.round(per * 100) / 100)} cada · <b>${U.brl(Math.round(per * (x.perClient ?? 1)))}</b> por cliente</small></div>`; }).join("")}
+        <p class="hint" style="margin:6px 0 0">"Usa p/ cliente": 0,5 = uma unidade dá para 2 clientes (cápsula). 1,1 = 10% a mais por desperdício.</p>
         <div class="toolbar" style="margin:8px 0 0"><button class="btn small ghost" id="addm">+ Item</button></div></div>
       ${r.history ? `<div class="card"><div class="label">Gasto real por cliente (pelas compras)</div>
         ${r.history.months.map((h) => `<div class="row"><span>${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][+h.month.slice(5) - 1]}/${h.month.slice(2, 4)} · ${U.brl(h.spent)} ÷ ${h.clients} clientes</span><b>${h.perClient === null ? "—" : U.brl(h.perClient)}</b></div>`).join("")}

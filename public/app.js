@@ -4,7 +4,7 @@ import { initAgenda } from "/agenda.js?v=22";
 import { initCliente } from "/cliente.js?v=12";
 import { initDonoExtras } from "/dono-extras.js?v=6";
 import { initBarbeiro } from "/barbeiro.js?v=12";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=16";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
 
