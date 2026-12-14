@@ -20,8 +20,10 @@ async function renderClientApp(me, tab, drawHome) {
       <a href="/app/agendar" data-go class="${tab === "agendar" ? "on" : ""}"><span>✂️</span>Agendar</a>
       <a href="/app/horarios" data-go class="${tab === "horarios" ? "on" : ""}"><span>📅</span>Horários</a>
       <a href="/app/loja" data-go class="${tab === "loja" ? "on" : ""}"><span>🛍️</span>Loja</a>
+      <a href="/app/indique" data-go class="${tab === "indique" ? "on" : ""}"><span>🎁</span>Indique</a>
       <a href="/app/mais" data-go class="${tab === "mais" ? "on" : ""}"><span>⭐</span>Pontos</a>
     </nav>`;
+  if (tab === "indique") return renderIndique(me, shell);
   if (tab === "agendar") return renderBook(me, shell);
   if (tab === "horarios") return renderMine(me, shell);
   if (tab === "mais") return renderMore(me, shell);
@@ -44,7 +46,7 @@ async function renderClientApp(me, tab, drawHome) {
   // o cartão do plano fica acima; o botão de agendar antigo (WhatsApp) não é mais necessário
   U.$app.querySelectorAll("[data-old-agenda]").forEach((e) => e.remove());
   if (ex?.pendingRating) document.getElementById("ratehere").appendChild(ratingCard(ex.pendingRating, ex.rateTags));
-  if (ex?.challenge) U.$app.querySelector(".wrap").insertAdjacentHTML("beforeend", `<a class="card ch-mini" href="/app/mais" data-go><div class="label">${U.esc(ex.challenge.title)}</div>
+  if (ex?.challenge) U.$app.querySelector(".wrap").insertAdjacentHTML("beforeend", `<a class="card ch-mini" href="/app/indique" data-go><div class="label">${U.esc(ex.challenge.title)}</div>
     <div style="margin-top:6px">${ex.challenge.top.length ? ex.challenge.top.map((r, i) => `${i + 1}º ${U.esc(r.name)} (${r.n})`).join(" · ") : "Ninguém indicou ainda este mês."}</div>
     <small>${ex.challenge.myPos ? `Você está em ${ex.challenge.myPos}º.` : "Indique um amigo e concorra."} Toque para ver.</small></a>`);
   U.bindHome?.();
@@ -311,6 +313,29 @@ export function ratingCard(p, tags, after) {
   return box;
 }
 
+// ---------- Indique e Ganhe (aba própria) ----------
+async function renderIndique(me, shell) {
+  const [ch, pts] = await Promise.all([U.api("GET", "/extras/challenge").catch(() => null), U.api("GET", "/extras/points").catch(() => null)]);
+  if (!ch) { U.$app.innerHTML = shell(`<div class="alert">Não deu para carregar agora. Tente de novo.</div>`); return; }
+  const share = `Vem pro clube da Barbearia do Queiroz! Use meu código ${ch.code} quando for assinar.`;
+  const ref = pts?.enabled && pts.rules?.referral ? pts.rules.referral : 0;
+  U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">Indique e ganhe 🎁</h2>
+    <section class="card"><div class="label">Seu código</div>
+      <div class="code-box" style="margin-top:8px">Seu código: <b>${U.esc(ch.code)}</b></div>
+      <p class="note" style="margin:6px 0 10px">Seu amigo fala esse código quando for assinar. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar.` : ""}</p>
+      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">Compartilhar no WhatsApp</a></section>
+    ${ch.enabled ? `<section class="card ch-card"><div class="label">${U.esc(ch.title)}</div>
+      <p style="margin:6px 0">${U.esc(ch.rules)}</p>
+      <div class="ch-count">Faltam <b>${ch.daysLeft}</b> dia${ch.daysLeft === 1 ? "" : "s"} · ${ch.myPos ? `você está em <b>${ch.myPos}º</b> com ${ch.myCount} indicação${ch.myCount === 1 ? "" : "ões"}` : "você ainda não indicou ninguém este mês"}</div>
+      <ol class="rank">${ch.ranking.length ? ch.ranking.map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.pos}º ${U.esc(r.name)}${r.me ? " (você)" : ""}</span><b>${r.n}</b></li>`).join("") : `<li>Ninguém pontuou ainda. Seja o primeiro!</li>`}</ol>
+      <div class="legal" style="margin:10px 0">${U.esc(ch.prizes)}</div>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="anon" ${ch.anon ? "checked" : ""}> Aparecer como "Anônimo" no ranking</label>
+      ${ch.myReferrals.length ? `<p class="note">Suas indicações neste mês: ${ch.myReferrals.map((r) => U.esc(r.name)).join(", ")}</p>` : ""}
+    </section>` : ""}
+`);
+  const an = U.$app.querySelector("#anon"); if (an) an.onchange = () => U.api("POST", "/extras/challenge-anon", { anon: an.checked }).then(() => U.toast("Salvo.")).catch((e) => U.toast(e.message));
+}
+
 export async function renderMore(me, shell) {
   const [pts, ch] = await Promise.all([U.api("GET", "/extras/points"), U.api("GET", "/extras/challenge").catch(() => null)]);
   const deps = me.dependents || [];
@@ -328,20 +353,10 @@ export async function renderMore(me, shell) {
         <li><span>Mensalidade do plano paga</span><b>${pts.rules.plan.corte} a ${pts.rules.plan.completo} pts</b></li>
         ${pts.rules.pixOnTime ? `<li><span>Pix pago até o dia 8</span><b>+${pts.rules.pixOnTime}</b></li>` : ""}
         ${pts.rules.rate ? `<li><span>Avaliar o atendimento</span><b>+${pts.rules.rate}</b></li>` : ""}
-        ${pts.rules.referral ? `<li><span>Amigo indicado que assinar</span><b>+${pts.rules.referral}</b></li>` : ""}
+        ${pts.rules.referral ? `<li><span>Amigo indicado que assinar (aba Indique)</span><b>+${pts.rules.referral}</b></li>` : ""}
         ${pts.rules.birthday ? `<li><span>Aniversário</span><b>+${pts.rules.birthday}</b></li>` : ""}
       </ul><p class="note">Os pontos valem ${pts.validityMonths} meses.</p></details>
       <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Extrato</summary><ul class="history">${pts.entries.length ? pts.entries.map((e) => `<li><div>${U.esc(e.what)}<small>${e.date.split("-").reverse().join("/")}</small></div><b class="${e.pts > 0 ? "ok-t" : ""}">${e.pts > 0 ? "+" : ""}${e.pts}</b></li>`).join("") : `<li>Nenhum ponto ainda.</li>`}</ul></details>
-    </section>` : ""}
-    ${ch && ch.enabled ? `<section class="card ch-card"><div class="label">${U.esc(ch.title)}</div>
-      <p style="margin:6px 0">${U.esc(ch.rules)}</p>
-      <div class="ch-count">Faltam <b>${ch.daysLeft}</b> dia${ch.daysLeft === 1 ? "" : "s"} · ${ch.myPos ? `você está em <b>${ch.myPos}º</b> com ${ch.myCount} indicação${ch.myCount === 1 ? "" : "ões"}` : "você ainda não indicou ninguém este mês"}</div>
-      <ol class="rank">${ch.ranking.length ? ch.ranking.map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.pos}º ${U.esc(r.name)}${r.me ? " (você)" : ""}</span><b>${r.n}</b></li>`).join("") : `<li>Ninguém pontuou ainda. Seja o primeiro!</li>`}</ol>
-      <div class="legal" style="margin:10px 0">${U.esc(ch.prizes)}</div>
-      <div class="code-box">Seu código: <b>${U.esc(ch.code)}</b></div>
-      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">Compartilhar no WhatsApp</a>
-      <label class="check" style="margin-top:10px"><input type="checkbox" id="anon" ${ch.anon ? "checked" : ""}> Aparecer como "Anônimo" no ranking</label>
-      ${ch.myReferrals.length ? `<p class="note">Suas indicações neste mês: ${ch.myReferrals.map((r) => U.esc(r.name)).join(", ")}</p>` : ""}
     </section>` : ""}
     <section class="card"><div class="label">Minha família</div>
       ${deps.length ? `<ul class="history">${deps.map((d) => `<li><div><b>${U.esc(d.name)}</b><small>${U.esc(d.planName)}${d.plan !== "nenhum" ? ` · ${U.brl(d.price)}/mês` : ""}</small></div><span class="chip ${d.state === "em_dia" ? "ok" : ["atrasado", "pausado"].includes(d.state) ? "bad" : "off"}">${{ em_dia: "Em dia", sem_plano: "Sem plano", a_vencer: "Vence dia 8", vence_hoje: "Vence hoje", atrasado: "Atrasado", pausado: "Pausado" }[d.state] || d.state}</span></li>`).join("")}</ul>`
@@ -361,7 +376,6 @@ export async function renderMore(me, shell) {
     if (b.dataset.confirm !== "1") { b.dataset.confirm = "1"; b.textContent = "Confirmar?"; return; }
     try { const r = await U.api("POST", "/extras/redeem", { rewardId: b.dataset.rw }); U.toast(`Resgatado! Código ${r.code}`); renderMore(me, shell); } catch (e) { U.toast(e.message); }
   }));
-  const an = U.$app.querySelector("#anon"); if (an) an.onchange = () => U.api("POST", "/extras/challenge-anon", { anon: an.checked }).then(() => U.toast("Salvo.")).catch((e) => U.toast(e.message));
   U.$app.querySelector("#terms").onclick = showTermsSheet;
   const fk = U.$app.querySelector("#fotoOk");
   U.api("GET", "/historico/consentimento").then((r) => { fk.checked = !!r.consent?.yes; fk.disabled = false; }).catch(() => {});
