@@ -317,12 +317,12 @@ export function ratingCard(p, tags, after) {
 async function renderIndique(me, shell) {
   const [ch, pts] = await Promise.all([U.api("GET", "/extras/challenge").catch(() => null), U.api("GET", "/extras/points").catch(() => null)]);
   if (!ch) { U.$app.innerHTML = shell(`<div class="alert">Não deu para carregar agora. Tente de novo.</div>`); return; }
-  const share = `Vem pro clube da Barbearia do Queiroz! Use meu código ${ch.code} quando for assinar.`;
+  const share = `Vem pro clube da Barbearia do Queiroz! Pede seu plano por este link: ${location.origin}/indicacao/${ch.code} (ou fala meu código ${ch.code} na barbearia).`;
   const ref = pts?.enabled && pts.rules?.referral ? pts.rules.referral : 0;
   U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">Indique e ganhe 🎁</h2>
     <section class="card"><div class="label">Seu código</div>
       <div class="code-box" style="margin-top:8px">Seu código: <b>${U.esc(ch.code)}</b></div>
-      <p class="note" style="margin:6px 0 10px">Seu amigo fala esse código quando for assinar. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar.` : ""}</p>
+      <p class="note" style="margin:6px 0 10px">Mande o link pelo WhatsApp: seu amigo pede o plano por ele e já fica ligado a você. Ou ele fala o código na barbearia. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar.` : ""}</p>
       <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">Compartilhar no WhatsApp</a></section>
     ${ch.refDiscount && ch.isPlan ? `<section class="card"><div class="label">Indicou, fechou, ganhou</div>
       <p style="margin:6px 0">Cada amigo que pagar o 1º mês te dá <b>${ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`} de desconto</b> na sua próxima mensalidade. Indicou 3, ganha 3 vezes.</p>

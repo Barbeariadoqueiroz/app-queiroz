@@ -1,8 +1,8 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=22";
-import { initCliente } from "/cliente.js?v=14";
-import { initDonoExtras } from "/dono-extras.js?v=7";
+import { initAgenda } from "/agenda.js?v=23";
+import { initCliente } from "/cliente.js?v=15";
+import { initDonoExtras } from "/dono-extras.js?v=8";
 import { initBarbeiro } from "/barbeiro.js?v=12";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -107,7 +107,7 @@ const CL_UI = { api, esc, brl, toast, wa, go: (...a) => go(...a), shopWhatsapp: 
 const CL = initCliente(CL_UI);
 const DD = initDonoDinheiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet() });
 const DA = initDonoAvisos({ api, esc, brl, toast, wa });
-const DX = initDonoExtras({ api, esc, brl, toast, wa, chip: (s) => chip(s), plans: () => CONFIG.plans });
+const DX = initDonoExtras({ api, esc, brl, toast, wa, chip: (s) => chip(s), plans: () => CONFIG.plans, openClient: async (id) => { await loadOwner(); const c = OWNER.data.clients.find((x) => x.id === id); if (c) clientSheet(c); } });
 
 // ---------- roteamento ----------
 async function render() {
@@ -115,6 +115,7 @@ async function render() {
   closeSheet();
   try {
     if (p.startsWith("/acesso/")) return renderAccess(decodeURIComponent(p.split("/")[2] || ""));
+    if (p.startsWith("/indicacao/")) return renderIndicacao(decodeURIComponent(p.split("/")[2] || ""));
     if (p === "/entrar") return renderLogin();
     if (p === "/retorno") return renderReturn();
     let me;
@@ -261,6 +262,35 @@ function renderBirth(user, err = "") {
 }
 
 // ---------- primeiro acesso ----------
+// Link de indicação: o amigo pede para assinar e vira um pedido para o dono, já com quem indicou.
+async function renderIndicacao(code) {
+  let info; try { info = await api("GET", `/indicacao/${encodeURIComponent(code)}`); } catch { info = { ok: false }; }
+  const plans = (CONFIG.plans || []).filter((p) => p.price);
+  const draw = (err = "", done = false) => {
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+      <h1>${info.ok ? `${esc(info.name)} te indicou!` : "Clube da Barbearia do Queiroz"}</h1>
+      <p class="sub">${done ? "Pronto! A barbearia vai te chamar no WhatsApp para fechar seu plano." : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
+      <div style="width:100%;max-width:360px;display:grid;gap:10px">
+      ${done ? `<a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, `Olá! Quero assinar o clube. Fui indicado pelo código ${code}.`)}">Falar agora no WhatsApp</a>`
+        : `${plans.length ? `<div class="card" style="text-align:left">${plans.map((p) => `<div class="row"><span>${esc(p.name)}</span><b>${brl(p.price)}/mês</b></div>`).join("")}</div>` : ""}
+        ${info.ok ? `<form id="lf" class="form card" style="text-align:left">
+          <label>Nome completo<input name="name" autocomplete="name" required></label>
+          <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" required></label>
+          ${err ? `<div class="alert red">${esc(err)}</div>` : ""}
+          <button class="btn block" type="submit">Quero assinar</button>
+          <p class="note" style="margin:0">A barbearia confirma o seu plano com você. Nada é cobrado agora.</p></form>`
+        : `<div class="alert">Este link de indicação não vale mais. Chame a barbearia no WhatsApp.</div><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber do clube.")}">Chamar no WhatsApp</a>`}`}
+      </div></section>`;
+    const f = $app.querySelector("#lf"); if (!f) return;
+    f.phone.oninput = () => { const d = f.phone.value.replace(/\D/g, "").slice(0, 11); f.phone.value = d.length > 7 ? `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d; };
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const name = f.name.value, phone = f.phone.value;
+      try { await api("POST", "/indicacao", { code, name, phone }); draw("", true); } catch (x) { draw(x.message); const g = $app.querySelector("#lf"); if (g) { g.name.value = name; g.phone.value = phone; } }
+    };
+  };
+  draw();
+}
+
 async function renderAccess(token) {
   let info;
   try { info = await api("GET", `/access/${encodeURIComponent(token)}`); } catch { info = { valid: false }; }
@@ -410,7 +440,7 @@ function fmtSeen(iso) {
   return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`;
 }
 
-async function loadOwner() { [OWNER.data, OWNER.metas] = await Promise.all([api("GET", "/admin/overview"), api("GET", "/admin/metas-planos").catch(() => null)]); }
+async function loadOwner() { [OWNER.data, OWNER.metas, OWNER.leads] = await Promise.all([api("GET", "/admin/overview"), api("GET", "/admin/metas-planos").catch(() => null), api("GET", "/admin/leads").then((r) => r.leads).catch(() => [])]); }
 function metaPlanosCard() {
   const m = OWNER.metas; if (!m || !m.target) return "";
   const pct = Math.min(100, Math.round((m.revenue / m.target) * 100));
@@ -512,7 +542,8 @@ function ownerAlerts() {
   bindOwnerAlerts();
   const bToday = (d.birthdays || []).filter((x) => x.inDays === 0);
   const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>A receber junto com o plano: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} possível${d.duplicates.length === 1 ? "" : "is"} cadastro${d.duplicates.length === 1 ? "" : "s"} repetido${d.duplicates.length === 1 ? "" : "s"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
-  return `${metaPlanosCard()}${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
+  const ld = OWNER.leads || [];
+  return `${ld.length ? `<a class="alert green" style="display:block;text-decoration:none" href="/painel/desafio" data-go>🎁 <b>${ld.length} pedido${ld.length > 1 ? "s" : ""} para assinar</b> pelo link de indicação · toque para ver</a>` : ""}${metaPlanosCard()}${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
     <p style="margin:4px 0 8px;font-size:14px">O cliente cancelou a tempo e escolheu o dinheiro de volta. Faça o estorno no app da InfinitePay (ou na Conta Web) e depois toque em “Já devolvi”.</p>
     ${rf.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="flex:1;min-width:160px">${esc(r.name)} · <b>${brl(r.amount)}</b> <small>(${esc(r.method === "cartao" || r.method === "credit_card" ? "cartão" : "Pix")}, ${fmtDate(r.at)})</small></span>
       ${r.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="${wa(r.phone, `Olá, ${r.name.split(" ")[0]}! Já fizemos a devolução de ${brl(r.amount)} do seu horário cancelado.`)}">Avisar</a>` : ""}

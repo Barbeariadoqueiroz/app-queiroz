@@ -292,10 +292,11 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
       <p class="note" style="margin:0">Já procurou pelo nome? Assim não fica cadastro repetido. Se a pessoa não tem celular, deixe em branco.</p>
       <label>Nome completo<input id="nn" value="${U.esc(name)}"></label>
       <label>Celular (opcional)<input id="np" type="tel" inputmode="tel" placeholder="(21) 99999-9999"></label>
+      <label>Indicado por um cliente? <span class="hint">código dele, se tiver (ex.: CARLOS123). Aí conta para o cliente, não na sua meta</span><input id="nref" style="text-transform:uppercase" autocomplete="off"></label>
       <button type="button" class="btn small" id="nsave">Cadastrar e usar</button></div></div>`;
     const np = cres.querySelector("#np"); np.oninput = () => (np.value = U.maskPhone(np.value));
     const save = async () => {
-      try { const r = await U.api("POST", "/agenda/clients", { name: cres.querySelector("#nn").value, phone: np.value }); st.client = { ...r.client, plan: "nenhum" }; drawClient(); U.toast("Cliente cadastrado."); }
+      try { const r = await U.api("POST", "/agenda/clients", { name: cres.querySelector("#nn").value, phone: np.value, refCode: cres.querySelector("#nref").value }); st.client = { ...r.client, plan: "nenhum" }; drawClient(); U.toast("Cliente cadastrado."); }
       catch (e) { U.toast(e.message); }
     };
     cres.querySelector("#nsave").onclick = save; noEnter(cres.querySelector("#nn"), save); noEnter(np, save);

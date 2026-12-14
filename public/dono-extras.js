@@ -64,9 +64,14 @@ async function ownerPoints(el) {
 }
 
 async function ownerChallenge(el) {
-  const r = await U.api("GET", "/admin/challenge");
+  const [r, ld] = await Promise.all([U.api("GET", "/admin/challenge"), U.api("GET", "/admin/leads").then((x) => x.leads).catch(() => [])]);
   const s = r.settings;
   el.innerHTML = `<h2 class="page-h">Desafio do mês</h2>
+    ${ld.length ? `<div class="card"><div class="label">Pedidos para assinar pelo link (${ld.length})</div>
+      <ul class="history">${ld.map((l) => `<li><div><b>${U.esc(l.name)}</b><small>${U.esc(l.phoneLabel)} · indicado por ${U.esc(l.referrerName)} · ${d2(l.at.slice(0, 10))}</small></div>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn small ghost" target="_blank" rel="noopener" href="${U.wa(l.phone, `Olá, ${l.name.split(" ")[0]}! Aqui é da Barbearia do Queiroz. Vi que o ${l.referrerName.split(" ")[0]} te indicou para o clube.`)}">WhatsApp</a>
+        <button class="btn small" data-lok="${l.phone}">Cadastrar</button><button class="btn small ghost" data-lno="${l.phone}">Descartar</button></span></li>`).join("")}</ul>
+      <p class="note" style="margin:0">“Cadastrar” cria o cliente já com a indicação ligada. Depois abra a ficha e escolha o plano.</p></div>` : ""}
     <div class="card"><div class="label">Ranking de ${r.month.slice(5)}/${r.month.slice(0, 4)}</div>
       <ol class="rank">${r.ranking.length ? r.ranking.map((x) => `<li><span>${x.pos}º ${U.esc(x.name)}</span><b>${x.n}</b></li>`).join("") : "<li>Ninguém indicou ainda.</li>"}</ol>
       ${r.referrals.length ? `<details><summary style="cursor:pointer;font-weight:600">Indicações (${r.referrals.length})</summary><ul class="history">${r.referrals.map((x) => `<li><span>${U.esc(x.name)} <small>${d2(x.date)} · ${x.status === "ok" ? "contou" : "recusada"}</small></span>
@@ -89,6 +94,13 @@ async function ownerChallenge(el) {
       <label>Prêmios <span class="hint">uma linha por prêmio</span><textarea name="prizes" style="min-height:110px">${U.esc(s.prizes)}</textarea></label>
       <button class="btn" id="save" type="button">Salvar desafio</button></div>`;
   el.querySelectorAll("[data-ref]").forEach((b) => (b.onclick = async () => { const [id, ok] = b.dataset.ref.split("|"); try { await U.api("POST", `/admin/challenge/referral/${r.month}/${id}`, { ok: ok === "1" }); ownerChallenge(el); } catch (e) { U.toast(e.message); } }));
+  el.querySelectorAll("[data-lok]").forEach((b) => (b.onclick = async () => {
+    try { const x = await U.api("POST", `/admin/leads/${b.dataset.lok}/ok`, {}); U.toast(x.note || "Cliente cadastrado com a indicação. Escolha o plano na ficha."); await ownerChallenge(el); U.openClient(x.clientId); } catch (e) { U.toast(e.message); }
+  }));
+  el.querySelectorAll("[data-lno]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
+    try { await U.api("POST", `/admin/leads/${b.dataset.lno}/no`, {}); ownerChallenge(el); } catch (e) { U.toast(e.message); }
+  }));
   el.querySelectorAll("[data-cr]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
     try { await U.api("POST", `/admin/challenge/credit/${b.dataset.cr}`, {}); U.toast("Desconto marcado como dado."); ownerChallenge(el); } catch (e) { U.toast(e.message); }
@@ -129,9 +141,12 @@ function clientExtras(c, box, refresh) {
       <button class="btn small ghost" id="adddep">+ Adicionar dependente</button><div id="depform"></div></div>
     <div class="section-title"><h3>Indicação e pontos</h3></div>
     <div class="card form">
-      <label>Quem fechou o plano <span class="hint">conta na meta de clientes no plano do barbeiro</span><select id="clby"><option value="">Carregando…</option></select></label>
-      <label>Indicado por (código de quem indicou)<div style="display:flex;gap:8px"><input id="refc" placeholder="ex.: CARLOS123" style="text-transform:uppercase"><button type="button" class="btn small ghost" id="refs">Salvar</button></div></label>
-      <p class="note" style="margin:0">${c.referredBy ? "Já tem indicação ligada." : "Sem indicação."}${c.refCode ? ` Código deste cliente para indicar: <b>${U.esc(c.refCode)}</b>.` : ""}</p>
+      <div class="label">Indicado por <span class="hint">um só: cliente (ganha desconto e ranking) ou barbeiro (conta na meta dele)</span></div>
+      <div class="chips-pick" id="ibk">${[["cli", "Um cliente"], ["bar", "Um barbeiro"], ["none", "Ninguém"]].map(([k, l]) => `<button type="button" class="chip off" data-ib="${k}">${l}</button>`).join("")}</div>
+      <div id="ibcli" hidden><div style="display:flex;gap:8px"><input id="refc" placeholder="Código de quem indicou (ex.: CARLOS123)" style="text-transform:uppercase"><button type="button" class="btn small ghost" id="refs">Salvar</button></div></div>
+      <div id="ibbar" hidden><select id="clby"><option value="">Carregando…</option></select></div>
+      <p class="note" style="margin:0" id="ibnow"></p>
+      ${c.refCode ? `<p class="note" style="margin:0">Código deste cliente para indicar amigos: <b>${U.esc(c.refCode)}</b>.</p>` : ""}
       <div id="ptsbox" class="note">Carregando pontos…</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="ptq" type="number" placeholder="Pontos (ex.: 200 ou -100)" style="max-width:190px"><input id="ptw" placeholder="Motivo (ex.: aniversário)" style="flex:1;min-width:140px"><button type="button" class="btn small" id="ptgo">Dar pontos</button></div>
     </div>`;
@@ -155,12 +170,32 @@ function clientExtras(c, box, refresh) {
     };
   };
   box.querySelector("#adddep").onclick = () => depForm(null);
+  // indicado por: um só (cliente OU barbeiro OU ninguém)
+  let team = [];
+  const curBarber = () => (c.referredBy || c.closedBy === "none" ? "" : c.closedBy || c.createdBy || "");
+  const ibKind = () => (c.referredBy ? "cli" : curBarber() ? "bar" : "none");
+  let ibSel = ibKind();
+  const drawIb = () => {
+    box.querySelectorAll("[data-ib]").forEach((b) => b.classList.toggle("off", b.dataset.ib !== ibSel));
+    box.querySelector("#ibcli").hidden = ibSel !== "cli"; box.querySelector("#ibbar").hidden = ibSel !== "bar";
+    const bn = team.find((x) => x.id === curBarber());
+    box.querySelector("#ibnow").innerHTML = c.referredBy ? `Agora: indicado pelo cliente <b>${U.esc(c.referredByName || "")}</b>${c.referralCounted ? " (já contou)" : " (conta quando pagar o 1º mês)"}. Não conta na meta de barbeiro.`
+      : curBarber() ? `Agora: conta na meta de <b>${U.esc(bn ? bn.name.split(" ")[0] : "barbeiro")}</b>${!c.closedBy ? " (quem cadastrou)" : ""}.` : "Agora: ninguém. Não conta em meta nem em indicação.";
+  };
+  box.querySelectorAll("[data-ib]").forEach((b) => (b.onclick = async () => {
+    ibSel = b.dataset.ib; drawIb();
+    if (ibSel === "none") {
+      try { if (c.referredBy) await U.api("POST", `/admin/referred-by/${c.id}`, { code: "" }); await U.api("PUT", `/admin/closedby/${c.id}`, { barberId: null }); c.referredBy = null; c.closedBy = "none"; drawIb(); U.toast("Salvo: ninguém."); } catch (e) { U.toast(e.message); }
+    }
+  }));
   U.api("GET", "/admin/team").then((t) => {
-    const sel = box.querySelector("#clby"); if (!sel) return;
-    const cur = c.closedBy === "none" ? "" : c.closedBy || c.createdBy || "";
-    sel.innerHTML = `<option value="">Ninguém (não conta na meta)</option>${t.team.filter((x) => x.active !== false).map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${U.esc(x.name.split(" ")[0])}${x.salesOnly ? " (recepção)" : ""}</option>`).join("")}`;
-    sel.onchange = async () => { try { await U.api("PUT", `/admin/closedby/${c.id}`, { barberId: sel.value || null }); c.closedBy = sel.value || null; U.toast("Salvo."); } catch (e) { U.toast(e.message); } };
+    team = t.team; const sel = box.querySelector("#clby"); if (!sel) return;
+    const cur = curBarber();
+    sel.innerHTML = `<option value="">Escolha o barbeiro</option>${t.team.filter((x) => x.active !== false).map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${U.esc(x.name.split(" ")[0])}${x.salesOnly ? " (recepção)" : ""}</option>`).join("")}`;
+    sel.onchange = async () => { if (!sel.value) return; try { await U.api("PUT", `/admin/closedby/${c.id}`, { barberId: sel.value }); c.closedBy = sel.value; c.referredBy = null; drawIb(); U.toast("Salvo."); } catch (e) { U.toast(e.message); } };
+    drawIb();
   }).catch(() => {});
+  drawIb();
   box.querySelectorAll("[data-dep]").forEach((b) => (b.onclick = () => depForm(deps.find((x) => x.id === b.dataset.dep))));
   box.querySelector("#refs").onclick = async () => { try { const r = await U.api("POST", `/admin/referred-by/${c.id}`, { code: box.querySelector("#refc").value }); U.toast(r.referrerName ? `Indicado por ${r.referrerName}.` : "Indicação removida."); refresh(); } catch (e) { U.toast(e.message); } };
   const loadPts = () => U.api("GET", `/admin/points/${c.id}`).then((p) => { box.querySelector("#ptsbox").innerHTML = `Saldo: <b>${p.balance.toLocaleString("pt-BR")} pontos</b>${p.entries.length ? ` · último: ${U.esc(p.entries[0].what)} (${p.entries[0].pts > 0 ? "+" : ""}${p.entries[0].pts})` : ""}`; }).catch(() => {});
