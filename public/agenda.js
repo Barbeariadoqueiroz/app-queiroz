@@ -725,6 +725,9 @@ async function ownerShop(el) {
       <label>Cancelar ou remarcar é livre até quantas horas antes<input name="cancelHours" type="number" min="0" max="48" value="${cfg.cancelHours}"></label>
       <label class="check"><input type="checkbox" name="barberEditsHours" ${cfg.barberEditsHours ? "checked" : ""}> Barbeiro pode ajustar o próprio horário (você recebe aviso)</label>
       <label class="check"><input type="checkbox" name="noShowSpendsWeek" ${cfg.noShowSpendsWeek ? "checked" : ""}> Assinante que falta sem cancelar perde o corte da semana</label>
+      <label class="check"><input type="checkbox" name="fcOn" ${cfg.firstCut?.on ? "checked" : ""}> 1º corte de cliente novo com preço especial</label>
+      <label>Preço do 1º corte (R$)<input name="fcPrice" inputmode="decimal" value="${((cfg.firstCut?.price ?? 2000) / 100).toFixed(2).replace(".", ",")}"></label>
+      <p class="note" style="margin:0">Vale para cliente sem plano, cadastrado a partir de ${U.esc((cfg.firstCut?.since || "2026-12-15").split("-").reverse().join("/"))} e que ainda não foi atendido. Só o corte; barba e outros serviços ficam no preço normal. A comissão é sobre o que o cliente pagou.</p>
     </div>
     <h3 style="margin:18px 0 8px">Pagamento do avulso no app do cliente</h3>
     <div class="card form" id="pay">
@@ -743,7 +746,7 @@ async function ownerShop(el) {
     try {
       const pq = (n) => el.querySelector(`#pay [name=${n}]`);
       await U.api("PUT", "/admin/agenda-settings", { shop: readHours(shop), slotMin: q("slotMin").value, bookAheadDays: q("bookAheadDays").value, cancelHours: q("cancelHours").value, barberEditsHours: q("barberEditsHours").checked,
-        noShowSpendsWeek: q("noShowSpendsWeek").checked, payOptions: { pix: pq("pix").checked, cartao: pq("cartao").checked, dinheiro: pq("dinheiro").checked }, holdMinutes: pq("holdMinutes").value, allowRefund: pq("allowRefund").checked, cancelText: pq("cancelText").value });
+        noShowSpendsWeek: q("noShowSpendsWeek").checked, firstCut: { on: q("fcOn").checked, price: Math.round((Number(String(q("fcPrice").value).replace(/\./g, "").replace(",", ".")) || 0) * 100) }, payOptions: { pix: pq("pix").checked, cartao: pq("cartao").checked, dinheiro: pq("dinheiro").checked }, holdMinutes: pq("holdMinutes").value, allowRefund: pq("allowRefund").checked, cancelText: pq("cancelText").value });
       U.toast("Salvo.");
     } catch (e) { U.toast(e.message); }
   };

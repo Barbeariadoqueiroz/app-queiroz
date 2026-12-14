@@ -92,6 +92,7 @@ async function ownerChallenge(el) {
       <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> Desafio ligado (aparece no app do cliente)</label>
       <label>Título<input name="title" value="${U.esc(s.title)}"></label>
       <label>Regras<textarea name="rules" style="min-height:80px">${U.esc(s.rules)}</textarea></label>
+      <label>Mensagem de indicação no WhatsApp <span class="hint">{preco} = preço do 1º corte, {link} = link de indicação, {codigo} = código do cliente</span><textarea name="shareText" style="min-height:80px">${U.esc(s.shareText || "")}</textarea></label>
       <label>Prêmios <span class="hint">uma linha por prêmio</span><textarea name="prizes" style="min-height:110px">${U.esc(s.prizes)}</textarea></label>
       <button class="btn" id="save" type="button">Salvar desafio</button></div>`;
   el.querySelectorAll("[data-ref]").forEach((b) => (b.onclick = async () => { const [id, ok] = b.dataset.ref.split("|"); try { await U.api("POST", `/admin/challenge/referral/${r.month}/${id}`, { ok: ok === "1" }); ownerChallenge(el); } catch (e) { U.toast(e.message); } }));
@@ -112,7 +113,7 @@ async function ownerChallenge(el) {
   };
   el.querySelector("#save").onclick = async () => {
     const f = el.querySelector("#cf");
-    try { await U.api("PUT", "/admin/challenge", { enabled: f.querySelector("[name=enabled]").checked, title: f.querySelector("[name=title]").value, rules: f.querySelector("[name=rules]").value, prizes: f.querySelector("[name=prizes]").value }); U.toast("Salvo."); } catch (e) { U.toast(e.message); }
+    try { await U.api("PUT", "/admin/challenge", { enabled: f.querySelector("[name=enabled]").checked, title: f.querySelector("[name=title]").value, rules: f.querySelector("[name=rules]").value, prizes: f.querySelector("[name=prizes]").value, shareText: f.querySelector("[name=shareText]").value }); U.toast("Salvo."); } catch (e) { U.toast(e.message); }
   };
 }
 

@@ -67,12 +67,14 @@ async function renderBook(me, shell) {
   }
   const days = [];
   for (let i = 0; i <= Math.min(info.bookAheadDays, 21); i++) days.push(addDays(info.today, i));
-  const main = info.services.filter((s) => !s.extra), extras = info.services.filter((s) => s.extra);
+  // 1º corte de cliente novo: aparece primeiro, em destaque
+  const fcut = mine.firstCut;
+  const main = info.services.filter((s) => !s.extra).sort((a, b) => (fcut && b.id === fcut.svc ? 1 : 0) - (fcut && a.id === fcut.svc ? 1 : 0)), extras = info.services.filter((s) => s.extra);
 
   const draw = () => {
     const B = BOOK;
     const svcCard = (s) => `<button type="button" class="svc-pick ${B.services.includes(s.id) ? "on" : ""}" data-s="${s.id}">
-      ${thumb("svc", s)}<span><b>${U.esc(s.name)}</b><small>${s.dur} min</small></span><span class="pr">${U.brl(s.price)}${Number.isInteger(s.priceSub) ? `<small>assinante ${U.brl(s.priceSub)}</small>` : ""}</span></button>`;
+      ${thumb("svc", s)}<span><b>${U.esc(s.name)}</b><small>${fcut && s.id === fcut.svc && !B.dependentId ? "⭐ Seu 1º corte · " : ""}${s.dur} min</small></span><span class="pr">${fcut && s.id === fcut.svc && !B.dependentId && fcut.price < s.price ? `${U.brl(fcut.price)}<small><s>${U.brl(s.price)}</s></small>` : `${U.brl(s.price)}${Number.isInteger(s.priceSub) ? `<small>assinante ${U.brl(s.priceSub)}</small>` : ""}`}</span></button>`;
     U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">${old ? "Remarcar horário" : "Agendar horário"}</h2>
       ${old ? `<div class="alert">Você está mudando o horário de <b>${dLabel(old.date)} às ${old.start}</b>. O antigo é liberado quando você confirmar o novo. Para trocar só o barbeiro, toque em outro barbeiro abaixo e escolha o horário.</div>` : ""}
       ${mine.dependents.length ? `<div class="step"><div class="step-h">Para quem?</div><div class="chips-pick">
@@ -317,13 +319,14 @@ export function ratingCard(p, tags, after) {
 async function renderIndique(me, shell) {
   const [ch, pts] = await Promise.all([U.api("GET", "/extras/challenge").catch(() => null), U.api("GET", "/extras/points").catch(() => null)]);
   if (!ch) { U.$app.innerHTML = shell(`<div class="alert">Não deu para carregar agora. Tente de novo.</div>`); return; }
-  const share = `Vem pro clube da Barbearia do Queiroz! Pede seu plano ou marca um corte por este link: ${location.origin}/indicacao/${ch.code} (ou fala meu código ${ch.code} na barbearia).`;
+  const link = `${location.origin}/indicacao/${ch.code}`;
+  const share = (ch.shareText || "Vem pro clube da Barbearia do Queiroz! {link} (código {codigo})").replace(/\{preco\}/g, ch.firstCutPrice != null ? U.brl(ch.firstCutPrice) : "preço especial").replace(/\{link\}/g, link).replace(/\{codigo\}/g, ch.code).replace(/\{nome\}/g, (me.user?.name || "").split(" ")[0]);
   const ref = pts?.enabled && pts.rules?.referral ? pts.rules.referral : 0;
   U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">Indique e ganhe 🎁</h2>
     <section class="card"><div class="label">Seu código</div>
       <div class="code-box" style="margin-top:8px">Seu código: <b>${U.esc(ch.code)}</b></div>
       <p class="note" style="margin:6px 0 10px">Mande o link pelo WhatsApp: seu amigo pede o plano ou um corte por ele e já fica ligado a você. Ou ele fala o código na barbearia. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar${pts.rules.referralAvulso ? ` e <b>${pts.rules.referralAvulso}</b> se ele só vier cortar` : ""}.` : ""}</p>
-      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">Compartilhar no WhatsApp</a></section>
+      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">${ch.firstCutPrice != null ? `🎁 Presentear um amigo (1º corte por ${U.brl(ch.firstCutPrice)})` : "Compartilhar no WhatsApp"}</a></section>
     ${ch.refDiscount && ch.isPlan ? `<section class="card"><div class="label">Indicou, fechou, ganhou</div>
       <p style="margin:6px 0">Cada amigo que pagar o 1º mês te dá <b>${ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`} de desconto</b> na sua próxima mensalidade. Indicou 3, ganha 3 vezes.</p>
       ${ch.planCredit ? `<div class="alert green" style="margin:8px 0">Você tem <b>${U.brl(ch.planCredit)}</b> de desconto para usar. ${ch.isCard ? "Como seu plano é no cartão, a barbearia dá esse desconto para você." : "Ele sai sozinho no próximo Pix do plano."}</div>` : ""}

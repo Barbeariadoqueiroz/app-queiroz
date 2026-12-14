@@ -1,8 +1,8 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=23";
-import { initCliente } from "/cliente.js?v=16";
-import { initDonoExtras } from "/dono-extras.js?v=9";
+import { initAgenda } from "/agenda.js?v=24";
+import { initCliente } from "/cliente.js?v=19";
+import { initDonoExtras } from "/dono-extras.js?v=10";
 import { initBarbeiro } from "/barbeiro.js?v=12";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -268,18 +268,17 @@ async function renderIndicacao(code) {
   const plans = (CONFIG.plans || []).filter((p) => p.price);
   const draw = (err = "", done = false) => {
     $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
-      <h1>${info.ok ? `${esc(info.name)} te indicou!` : "Clube da Barbearia do Queiroz"}</h1>
-      <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai te chamar no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai te chamar no WhatsApp para fechar seu plano.") : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
+      <h1>${info.ok ? (info.firstCutPrice != null ? `🎁 ${esc(info.name)} te deu um presente` : `${esc(info.name)} te indicou!`) : "Clube da Barbearia do Queiroz"}</h1>
+      <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai te chamar no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai te chamar no WhatsApp para fechar seu plano.") : info.firstCutPrice != null ? `<span style="display:block;font-size:26px;font-weight:800;color:var(--head-ink);margin:6px 0">1º corte por ${brl(info.firstCutPrice)}</span>Depois, se quiser cortar toda semana, assine o clube.` : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
       <div style="width:100%;max-width:360px;display:grid;gap:10px">
       ${done ? `<a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, done === "corte" ? `Olá! Quero marcar um corte. Fui indicado pelo código ${code}.` : `Olá! Quero assinar o clube. Fui indicado pelo código ${code}.`)}">Falar agora no WhatsApp</a>`
-        : `${plans.length ? `<div class="help" style="display:grid;gap:6px">${plans.map((p) => `<div style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><b>${brl(p.price)}/mês</b></div>`).join("")}</div>` : ""}
-        ${info.ok ? `<form id="lf" style="text-align:left">
+        : `        ${info.ok ? `<form id="lf" style="text-align:left">
           <label>Nome completo<input name="name" autocomplete="name" required></label>
           <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" required></label>
           ${err ? `<div class="err">${esc(err)}</div>` : ""}
-          <button class="btn block" type="submit" data-k="plano">Quero assinar o plano</button>
-          <button class="btn block" type="submit" data-k="corte" style="background:transparent;color:var(--head-ink)">Quero só cortar</button>
-          <p style="margin:0;font-size:13px;color:var(--head-muted);text-align:center">A barbearia te chama no WhatsApp para confirmar. Nada é cobrado agora.</p></form>`
+          <button class="btn block" type="submit" data-k="corte">${info.firstCutPrice != null ? `Quero meu presente: 1º corte por ${brl(info.firstCutPrice)}` : "Quero marcar um corte"}</button>
+          <button class="btn block" type="submit" data-k="plano" style="background:transparent;color:var(--head-ink)">Quero assinar o plano</button>
+          <p style="margin:0;font-size:13px;color:var(--head-muted);text-align:center">A barbearia te chama no WhatsApp para confirmar. Nada é cobrado agora.</p></form>` + `${plans.length ? `<div class="help" style="display:grid;gap:6px"><div style="font-size:13px">Planos do clube (corte toda semana)</div>${plans.map((p) => `<div style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><b>${brl(p.price)}/mês</b></div>`).join("")}</div>` : ""}`
         : `<div class="help">Este link de indicação não vale mais. Chame a barbearia no WhatsApp.</div><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber do clube.")}">Chamar no WhatsApp</a>`}`}
       </div></section>`;
     const f = $app.querySelector("#lf"); if (!f) return;
