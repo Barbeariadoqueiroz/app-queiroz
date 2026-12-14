@@ -451,9 +451,9 @@ async function ownerCosts(el) {
           <div style="display:flex;gap:8px;align-items:center"><input data-m="name" value="${U.esc(x.name)}" style="flex:1;min-width:0;font-weight:600">${x.id ? `<button type="button" class="btn small" data-buy="${i}">Comprei</button>` : ""}<button type="button" class="btn small ghost" data-del="${i}" aria-label="Tirar">✕</button></div>
           <div class="buybox" data-bb="${i}" hidden style="margin-top:6px;padding:8px;border-radius:10px;background:var(--surface-2,rgba(127,127,127,.08))"><div class="two"><label>Quanto paguei (R$)<input data-b="p" inputmode="decimal"></label><label>Quantidade que veio<input data-b="q" inputmode="decimal" value="${String(x.packQty).replace(".", ",")}"></label></div>
             <button type="button" class="btn small block" data-bsave="${i}" style="margin-top:6px">Registrar compra</button></div>
-          <div class="three" style="margin-top:6px"><label>Paguei (R$)<input data-m="packPrice" inputmode="decimal" value="${reais(x.packPrice)}"></label>
-            <label>Quantidade<input data-m="packQty" inputmode="decimal" value="${String(x.packQty).replace(".", ",")}"></label>
-            <label>Usa por cliente<input data-m="perClient" inputmode="decimal" value="${String(x.perClient ?? 1).replace(".", ",")}"></label></div>
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px;font-size:13px"><label>Paguei R$<input data-m="packPrice" style="width:100%" inputmode="decimal" value="${reais(x.packPrice)}"></label>
+            <label>Qtd. que veio<input data-m="packQty" style="width:100%" inputmode="decimal" value="${String(x.packQty).replace(".", ",")}"></label>
+            <label>Usa p/ cliente<input data-m="perClient" style="width:100%" inputmode="decimal" value="${String(x.perClient ?? 1).replace(".", ",")}"></label></div>
           <small>${U.brl(Math.round(per * 100) / 100)} cada · <b>${U.brl(Math.round(per * (x.perClient ?? 1)))}</b> por cliente</small></div>`; }).join("")}
         <div class="toolbar" style="margin:8px 0 0"><button class="btn small ghost" id="addm">+ Item</button></div></div>
       ${r.history ? `<div class="card"><div class="label">Gasto real por cliente (pelas compras)</div>
