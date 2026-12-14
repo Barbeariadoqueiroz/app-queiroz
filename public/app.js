@@ -272,15 +272,15 @@ async function renderIndicacao(code) {
       <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai te chamar no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai te chamar no WhatsApp para fechar seu plano.") : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
       <div style="width:100%;max-width:360px;display:grid;gap:10px">
       ${done ? `<a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, done === "corte" ? `Olá! Quero marcar um corte. Fui indicado pelo código ${code}.` : `Olá! Quero assinar o clube. Fui indicado pelo código ${code}.`)}">Falar agora no WhatsApp</a>`
-        : `${plans.length ? `<div class="card" style="text-align:left">${plans.map((p) => `<div class="row"><span>${esc(p.name)}</span><b>${brl(p.price)}/mês</b></div>`).join("")}</div>` : ""}
-        ${info.ok ? `<form id="lf" class="form card" style="text-align:left">
+        : `${plans.length ? `<div class="help" style="display:grid;gap:6px">${plans.map((p) => `<div style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><b>${brl(p.price)}/mês</b></div>`).join("")}</div>` : ""}
+        ${info.ok ? `<form id="lf" style="text-align:left">
           <label>Nome completo<input name="name" autocomplete="name" required></label>
           <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" required></label>
-          ${err ? `<div class="alert red">${esc(err)}</div>` : ""}
+          ${err ? `<div class="err">${esc(err)}</div>` : ""}
           <button class="btn block" type="submit" data-k="plano">Quero assinar o plano</button>
-          <button class="btn block ghost" type="submit" data-k="corte">Quero só cortar</button>
-          <p class="note" style="margin:0">A barbearia te chama no WhatsApp para confirmar. Nada é cobrado agora.</p></form>`
-        : `<div class="alert">Este link de indicação não vale mais. Chame a barbearia no WhatsApp.</div><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber do clube.")}">Chamar no WhatsApp</a>`}`}
+          <button class="btn block" type="submit" data-k="corte" style="background:transparent;color:var(--head-ink)">Quero só cortar</button>
+          <p style="margin:0;font-size:13px;color:var(--head-muted);text-align:center">A barbearia te chama no WhatsApp para confirmar. Nada é cobrado agora.</p></form>`
+        : `<div class="help">Este link de indicação não vale mais. Chame a barbearia no WhatsApp.</div><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber do clube.")}">Chamar no WhatsApp</a>`}`}
       </div></section>`;
     const f = $app.querySelector("#lf"); if (!f) return;
     f.phone.oninput = () => { const d = f.phone.value.replace(/\D/g, "").slice(0, 11); f.phone.value = d.length > 7 ? `(${d.slice(0, 2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0, 2)}) ${d.slice(2)}` : d; };
