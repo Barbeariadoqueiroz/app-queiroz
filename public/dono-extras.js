@@ -111,6 +111,7 @@ function clientExtras(c, box, refresh) {
       <button class="btn small ghost" id="adddep">+ Adicionar dependente</button><div id="depform"></div></div>
     <div class="section-title"><h3>Indicação e pontos</h3></div>
     <div class="card form">
+      <label>Quem fechou o plano <span class="hint">conta na meta de clientes no plano do barbeiro</span><select id="clby"><option value="">Carregando…</option></select></label>
       <label>Indicado por (código de quem indicou)<div style="display:flex;gap:8px"><input id="refc" placeholder="ex.: CARLOS123" style="text-transform:uppercase"><button type="button" class="btn small ghost" id="refs">Salvar</button></div></label>
       <p class="note" style="margin:0">${c.referredBy ? "Já tem indicação ligada." : "Sem indicação."}${c.refCode ? ` Código deste cliente para indicar: <b>${U.esc(c.refCode)}</b>.` : ""}</p>
       <div id="ptsbox" class="note">Carregando pontos…</div>
@@ -136,6 +137,12 @@ function clientExtras(c, box, refresh) {
     };
   };
   box.querySelector("#adddep").onclick = () => depForm(null);
+  U.api("GET", "/admin/team").then((t) => {
+    const sel = box.querySelector("#clby"); if (!sel) return;
+    const cur = c.closedBy === "none" ? "" : c.closedBy || c.createdBy || "";
+    sel.innerHTML = `<option value="">Ninguém (não conta na meta)</option>${t.team.filter((x) => x.active !== false).map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${U.esc(x.name.split(" ")[0])}${x.salesOnly ? " (recepção)" : ""}</option>`).join("")}`;
+    sel.onchange = async () => { try { await U.api("PUT", `/admin/closedby/${c.id}`, { barberId: sel.value || null }); c.closedBy = sel.value || null; U.toast("Salvo."); } catch (e) { U.toast(e.message); } };
+  }).catch(() => {});
   box.querySelectorAll("[data-dep]").forEach((b) => (b.onclick = () => depForm(deps.find((x) => x.id === b.dataset.dep))));
   box.querySelector("#refs").onclick = async () => { try { const r = await U.api("POST", `/admin/referred-by/${c.id}`, { code: box.querySelector("#refc").value }); U.toast(r.referrerName ? `Indicado por ${r.referrerName}.` : "Indicação removida."); refresh(); } catch (e) { U.toast(e.message); } };
   const loadPts = () => U.api("GET", `/admin/points/${c.id}`).then((p) => { box.querySelector("#ptsbox").innerHTML = `Saldo: <b>${p.balance.toLocaleString("pt-BR")} pontos</b>${p.entries.length ? ` · último: ${U.esc(p.entries[0].what)} (${p.entries[0].pts > 0 ? "+" : ""}${p.entries[0].pts})` : ""}`; }).catch(() => {});

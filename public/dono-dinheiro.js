@@ -229,7 +229,12 @@ async function ownerMoney(el) {
         <div class="toolbar" style="margin:0"><button class="btn small ghost" id="addt">+ Faixa</button>${m.goals.tiers.length > 1 ? `<button class="btn small ghost" id="delt">− Tirar a última</button>` : ""}</div>
         <div class="hint">As faixas não somam: vale a maior que ele bateu.</div>
         <div class="two"><label>Nota mínima do mês<input id="minr" inputmode="decimal" value="${String(m.goals.minRating).replace(".", ",")}"></label>
-          <label>Por cliente novo que assinou (R$)<input id="nsb" inputmode="decimal" value="${reais(m.goals.newSubBonus)}"></label></div>
+          <span></span></div>
+        <div class="label-s" style="margin-top:8px">Meta de clientes novos no plano (por barbeiro, no mês do plano)</div>
+        <div class="two"><label>Clientes novos no plano<input id="sgn" type="number" min="1" value="${m.goals.subGoal?.n ?? 10}"></label>
+          <label>Bônus ao bater (R$)<input id="sgb" inputmode="decimal" value="${reais(m.goals.subGoal?.bonus ?? 10000)}"></label></div>
+        <div class="hint">Conta quando o cliente paga o 1º mês. Quem fechou: o que você marcar na ficha do cliente (senão, quem cadastrou).</div>
+        <label>Meta da barbearia em planos por mês (R$)<input id="rvt" inputmode="decimal" value="${reais(m.goals.revenueTarget ?? 1000000)}"></label>
       </div></div>
       <div class="card"><div class="label">Pagar junto com o plano</div><div class="form" style="margin-top:8px">
         <label>Limite padrão por cliente (R$)<input id="fdl" inputmode="decimal" value="${reais(m.fiadoDefaultLimit)}"></label>
@@ -244,7 +249,7 @@ async function ownerMoney(el) {
         const barberRates = {}; el.querySelectorAll("[data-br]").forEach((i) => { if (i.value.trim() !== "") barberRates[i.dataset.br] = Number(i.value); });
         m = await U.api("PUT", "/admin/money-settings", { rate: Number(el.querySelector("#rate").value), barberRates, rateFrom: el.querySelector("#rfrom").value, planDivisor: Number(el.querySelector("#div").value), fifthDivides: el.querySelector("#fifth").checked,
           fiadoDefaultLimit: cents(el.querySelector("#fdl").value) || 0,
-          goals: { enabled: el.querySelector("#gon").checked, tiers: tiers().sort((a, b) => a.n - b.n), minRating: Number(el.querySelector("#minr").value.replace(",", ".")), newSubBonus: cents(el.querySelector("#nsb").value) || 0 } });
+          goals: { enabled: el.querySelector("#gon").checked, tiers: tiers().sort((a, b) => a.n - b.n), minRating: Number(el.querySelector("#minr").value.replace(",", ".")), newSubBonus: 0, subGoal: { n: Number(el.querySelector("#sgn").value) || 10, bonus: cents(el.querySelector("#sgb").value) || 0 }, revenueTarget: cents(el.querySelector("#rvt").value) || 0 } });
         U.toast("Salvo."); draw();
       } catch (e) { U.toast(e.message); }
     };

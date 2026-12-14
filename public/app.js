@@ -1,10 +1,10 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=21";
+import { initAgenda } from "/agenda.js?v=22";
 import { initCliente } from "/cliente.js?v=12";
-import { initDonoExtras } from "/dono-extras.js?v=5";
-import { initBarbeiro } from "/barbeiro.js?v=10";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=12";
+import { initDonoExtras } from "/dono-extras.js?v=6";
+import { initBarbeiro } from "/barbeiro.js?v=12";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=13";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
 
@@ -410,7 +410,16 @@ function fmtSeen(iso) {
   return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`;
 }
 
-async function loadOwner() { OWNER.data = await api("GET", "/admin/overview"); }
+async function loadOwner() { [OWNER.data, OWNER.metas] = await Promise.all([api("GET", "/admin/overview"), api("GET", "/admin/metas-planos").catch(() => null)]); }
+function metaPlanosCard() {
+  const m = OWNER.metas; if (!m || !m.target) return "";
+  const pct = Math.min(100, Math.round((m.revenue / m.target) * 100));
+  return `<details class="card" style="margin-bottom:10px"><summary style="cursor:pointer;list-style:none"><div class="label">Meta de planos</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin:4px 0"><b style="font-size:18px">${brl(m.revenue)}</b><small>de ${brl(m.target)} por mês · ${m.subs} no plano</small></div>
+    <div class="bar"><span style="width:${pct}%"></span></div><small>${m.revenue >= m.target ? "Meta batida!" : `Faltam ${brl(m.target - m.revenue)} (uns ${Math.ceil((m.target - m.revenue) / 10000)} planos de R$ 100)`} · toque para ver por barbeiro</small></summary>
+    <div style="margin-top:8px">${m.barbers.map((b) => `<div class="row"><span>${esc(b.name)}</span><span><b>${b.done}</b> de ${m.subGoal.n} novos${b.done >= m.subGoal.n ? " ✓" : ""}</span></div>`).join("")}
+    <p class="note" style="margin:6px 0 0">Clientes novos no plano do dia ${m.from.slice(8)}/${m.from.slice(5, 7)} ao dia ${m.to.slice(8)}/${m.to.slice(5, 7)} (contam no 1º pagamento). Quem bater ${m.subGoal.n} ganha ${brl(m.subGoal.bonus)}.</p></div></details>`;
+}
 
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"]]],
@@ -502,7 +511,7 @@ function ownerAlerts() {
   bindOwnerAlerts();
   const bToday = (d.birthdays || []).filter((x) => x.inDays === 0);
   const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>A receber junto com o plano: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} possível${d.duplicates.length === 1 ? "" : "is"} cadastro${d.duplicates.length === 1 ? "" : "s"} repetido${d.duplicates.length === 1 ? "" : "s"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
-  return `${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
+  return `${metaPlanosCard()}${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
     <p style="margin:4px 0 8px;font-size:14px">O cliente cancelou a tempo e escolheu o dinheiro de volta. Faça o estorno no app da InfinitePay (ou na Conta Web) e depois toque em “Já devolvi”.</p>
     ${rf.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="flex:1;min-width:160px">${esc(r.name)} · <b>${brl(r.amount)}</b> <small>(${esc(r.method === "cartao" || r.method === "credit_card" ? "cartão" : "Pix")}, ${fmtDate(r.at)})</small></span>
       ${r.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="${wa(r.phone, `Olá, ${r.name.split(" ")[0]}! Já fizemos a devolução de ${brl(r.amount)} do seu horário cancelado.`)}">Avisar</a>` : ""}

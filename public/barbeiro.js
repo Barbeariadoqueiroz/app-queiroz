@@ -120,8 +120,14 @@ async function commissionPage(el, me, opts = {}) {
       <div style="font-size:18px;margin:6px 0"><b>${g.done}</b> atendimentos finalizados</div>
       ${g.next ? `<div class="bar"><span style="width:${Math.min(100, Math.round((g.done / g.next.n) * 100))}%"></span></div><p style="margin:6px 0 0">Faltam <b>${g.missing}</b> para ${U.brl(g.next.bonus)} de bônus.</p>` : `<p style="margin:6px 0 0"><b>Meta máxima batida!</b></p>`}
       ${g.reached ? `<p class="note">Faixa garantida: ${U.brl(g.reached.bonus)}${g.qualityOk ? "" : " (só sai com a qualidade dentro do mínimo)"}.</p>` : ""}
-      <p class="note">${g.qualityOk ? "✓ Qualidade dentro do mínimo." : "Qualidade abaixo do mínimo este mês: o bônus fica suspenso."} Clientes novos que você cadastrou e assinaram: ${g.newSubs} (+${U.brl(g.newSubBonus)} cada).</p>
-      <p class="note">Só atendimento finalizado conta; falta não conta.</p></div>` : ""}
+      <p class="note">${g.qualityOk ? "✓ Qualidade dentro do mínimo." : "Qualidade abaixo do mínimo este mês: o bônus fica suspenso."} </p>
+      <p class="note">Só atendimento finalizado conta; falta não conta.</p></div>
+    <div class="card"><div class="label">Meta de clientes no plano</div>
+      <div style="font-size:18px;margin:6px 0"><b>${g.subGoal.done}</b> de ${g.subGoal.n} clientes novos no plano</div>
+      <div class="bar"><span style="width:${Math.min(100, Math.round((g.subGoal.done / g.subGoal.n) * 100))}%"></span></div>
+      <p style="margin:6px 0 0">${g.subGoal.reached ? `<b>Meta batida!</b> ${U.brl(g.subGoal.bonus)} de bônus.` : `Faltam <b>${g.subGoal.n - g.subGoal.done}</b> para ${U.brl(g.subGoal.bonus)} de bônus.`}</p>
+      <p class="note">Conta quando o cliente que você fechou paga o 1º mês do plano.</p>
+      </div>` : ""}
     ${cm.noExtract ? `<p class="note">O extrato de cada atendimento fica com o dono.</p>` : `<details class="card"><summary style="cursor:pointer;font-weight:600">Extrato (${cm.lines.length})</summary>
       <ul class="history">${cm.lines.slice().reverse().map((l) => `<li><div><b>${U.esc(l.client || "")}</b><small>${d2(l.date)}${l.start ? ` ${l.start}` : ""} · ${KIND[l.kind]} · ${U.esc(l.what)}</small></div><b>${U.brl(l.amount)}</b></li>`).join("") || "<li>Nada ainda.</li>"}</ul></details>`}
     <a class="btn ghost block" href="${opts.barber ? `#` : "/barbeiro/ganhos"}" ${opts.barber ? `id="tabbtn"` : "data-go"} style="margin:12px 0">💵 ${opts.barber ? "Ver tabela do que ele ganha" : "Quanto eu ganho por serviço e produto"}</a>
@@ -149,5 +155,5 @@ async function earnTable(el, opts = {}) {
       <p class="note" style="margin:6px 0 0">Cada vinda do assinante vale o plano dividido por ${t.divisor}. Barba, sobrancelha e combo entram no Plano Completo.</p></div>
     <div class="card"><div class="label">Produtos e bebidas (por unidade vendida)</div>
       ${Object.entries(prodByCat).map(([c, list]) => `<div class="hint" style="margin-top:8px">${U.esc(c)}</div>${list.map((p) => row(U.esc(p.name), p.earn ? U.brl(p.earn) : "—", `vende por ${U.brl(p.price)}`)).join("")}`).join("") || `<p class="note">Nenhum produto à venda.</p>`}</div>
-    ${t.goals ? `<div class="card"><div class="label">Bônus de meta no mês</div>${(t.goals.tiers || []).map((g) => row(`${g.n} atendimentos finalizados`, U.brl(g.bonus))).join("")}${t.goals.newSubBonus ? row("Cada cliente novo seu que assinar", U.brl(t.goals.newSubBonus)) : ""}<p class="note" style="margin:6px 0 0">As faixas não somam: vale a maior que você bater.</p></div>` : ""}`;
+    ${t.goals ? `<div class="card"><div class="label">Bônus de meta no mês</div>${(t.goals.tiers || []).map((g) => row(`${g.n} atendimentos finalizados`, U.brl(g.bonus))).join("")}<p class="note" style="margin:6px 0 0">As faixas não somam: vale a maior que você bater.</p>${t.goals.subGoal?.bonus ? row(`Fechar ${t.goals.subGoal.n} clientes novos no plano`, U.brl(t.goals.subGoal.bonus), "conta quando o cliente paga o 1º mês") : ""}</div>` : ""}`;
 }
