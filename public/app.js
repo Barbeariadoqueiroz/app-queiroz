@@ -1,8 +1,8 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
 import { initAgenda } from "/agenda.js?v=24";
-import { initCliente } from "/cliente.js?v=19";
-import { initDonoExtras } from "/dono-extras.js?v=10";
+import { initCliente } from "/cliente.js?v=20";
+import { initDonoExtras } from "/dono-extras.js?v=11";
 import { initBarbeiro } from "/barbeiro.js?v=12";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -269,7 +269,7 @@ async function renderIndicacao(code) {
   const draw = (err = "", done = false) => {
     $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
       <h1>${info.ok ? (info.firstCutPrice != null ? `🎁 ${esc(info.name)} te deu um presente` : `${esc(info.name)} te indicou!`) : "Clube da Barbearia do Queiroz"}</h1>
-      <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai te chamar no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai te chamar no WhatsApp para fechar seu plano.") : info.firstCutPrice != null ? `<span style="display:block;font-size:26px;font-weight:800;color:var(--head-ink);margin:6px 0">1º corte por ${brl(info.firstCutPrice)}</span>Depois, se quiser cortar toda semana, assine o clube.` : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
+      <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai te chamar no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai te chamar no WhatsApp para fechar seu plano.") : info.firstCutPrice != null ? `<span style="display:block;font-size:26px;font-weight:800;color:var(--head-ink);margin:6px 0">1º corte ${info.firstCutFull ? `de <s style="opacity:.6">${brl(info.firstCutFull)}</s> ` : ""}por ${brl(info.firstCutPrice)}</span>É um desconto: você paga só ${brl(info.firstCutPrice)} no dia do corte. Depois, se quiser cortar toda semana, assine o clube.` : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
       <div style="width:100%;max-width:360px;display:grid;gap:10px">
       ${done ? `<a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, done === "corte" ? `Olá! Quero marcar um corte. Fui indicado pelo código ${code}.` : `Olá! Quero assinar o clube. Fui indicado pelo código ${code}.`)}">Falar agora no WhatsApp</a>`
         : `        ${info.ok ? `<form id="lf" style="text-align:left">

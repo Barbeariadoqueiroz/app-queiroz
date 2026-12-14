@@ -320,13 +320,18 @@ async function renderIndique(me, shell) {
   const [ch, pts] = await Promise.all([U.api("GET", "/extras/challenge").catch(() => null), U.api("GET", "/extras/points").catch(() => null)]);
   if (!ch) { U.$app.innerHTML = shell(`<div class="alert">Não deu para carregar agora. Tente de novo.</div>`); return; }
   const link = `${location.origin}/indicacao/${ch.code}`;
-  const share = (ch.shareText || "Vem pro clube da Barbearia do Queiroz! {link} (código {codigo})").replace(/\{preco\}/g, ch.firstCutPrice != null ? U.brl(ch.firstCutPrice) : "preço especial").replace(/\{link\}/g, link).replace(/\{codigo\}/g, ch.code).replace(/\{nome\}/g, (me.user?.name || "").split(" ")[0]);
+  const fc = ch.firstCut;
+  const premio = ch.refDiscount ? (ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`) : "pontos";
+  const fill = (t) => String(t || "").replace(/\{preco\}/g, fc ? U.brl(fc.price) : "preço especial").replace(/\{preco_cheio\}/g, fc ? U.brl(fc.full) : "").replace(/\{desconto\}/g, fc ? `${fc.pct}%` : "desconto")
+    .replace(/\{premio\}/g, premio).replace(/\{link\}/g, link).replace(/\{codigo\}/g, ch.code).replace(/\{nome\}/g, (me.user?.name || "").split(" ")[0]);
+  const share = fill(ch.shareText || "Vem pro clube da Barbearia do Queiroz! {link} (código {codigo})");
   const ref = pts?.enabled && pts.rules?.referral ? pts.rules.referral : 0;
   U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">Indique e ganhe 🎁</h2>
+    ${fc && ch.giftText ? `<section class="card"><p style="margin:0;font-size:17px"><b>${U.esc(fill(ch.giftText))}</b></p></section>` : ""}
     <section class="card"><div class="label">Seu código</div>
       <div class="code-box" style="margin-top:8px">Seu código: <b>${U.esc(ch.code)}</b></div>
       <p class="note" style="margin:6px 0 10px">Mande o link pelo WhatsApp: seu amigo pede o plano ou um corte por ele e já fica ligado a você. Ou ele fala o código na barbearia. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar${pts.rules.referralAvulso ? ` e <b>${pts.rules.referralAvulso}</b> se ele só vier cortar` : ""}.` : ""}</p>
-      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">${ch.firstCutPrice != null ? `🎁 Presentear um amigo (1º corte por ${U.brl(ch.firstCutPrice)})` : "Compartilhar no WhatsApp"}</a></section>
+      <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">${fc ? `🎁 Presentear um amigo` : "Compartilhar no WhatsApp"}</a></section>
     ${ch.refDiscount && ch.isPlan ? `<section class="card"><div class="label">Indicou, fechou, ganhou</div>
       <p style="margin:6px 0">Cada amigo que pagar o 1º mês te dá <b>${ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`} de desconto</b> na sua próxima mensalidade. Indicou 3, ganha 3 vezes.</p>
       ${ch.planCredit ? `<div class="alert green" style="margin:8px 0">Você tem <b>${U.brl(ch.planCredit)}</b> de desconto para usar. ${ch.isCard ? "Como seu plano é no cartão, a barbearia dá esse desconto para você." : "Ele sai sozinho no próximo Pix do plano."}</div>` : ""}
