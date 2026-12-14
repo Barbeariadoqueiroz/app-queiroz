@@ -1,6 +1,6 @@
 // Telas do dono: avaliações, pontos e resgates, desafio do mês, termos, e extras da ficha do cliente.
 let U;
-export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerTerms, clientExtras, ownerMigrate }; }
+export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerGift, ownerTerms, clientExtras, ownerMigrate }; }
 
 const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 const d2 = (iso) => (iso || "").slice(0, 10).split("-").reverse().join("/");
@@ -64,57 +64,77 @@ async function ownerPoints(el) {
   draw();
 }
 
-async function ownerChallenge(el) {
-  const [r, ld] = await Promise.all([U.api("GET", "/admin/challenge"), U.api("GET", "/admin/leads").then((x) => x.leads).catch(() => [])]);
-  const s = r.settings;
-  el.innerHTML = `<h2 class="page-h">Desafio do mês</h2>
-    ${ld.length ? `<div class="card"><div class="label">Pedidos pelo link de indicação (${ld.length})</div>
-      <ul class="history">${ld.map((l) => `<li><div><b>${U.esc(l.name)}</b><small>${l.kind === "corte" ? "Quer cortar (avulso)" : "Quer assinar"} · ${U.esc(l.phoneLabel)} · indicado por ${U.esc(l.referrerName)} · ${d2(l.at.slice(0, 10))}</small></div>
-        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn small ghost" target="_blank" rel="noopener" href="${U.wa(l.phone, `Olá, ${l.name.split(" ")[0]}! Aqui é da Barbearia do Queiroz. Vi que o ${l.referrerName.split(" ")[0]} te indicou para o clube.`)}">WhatsApp</a>
+// Presente para amigo (indicação): permanente, separado do Desafio do mês
+async function ownerGift(el) {
+  const [r, ld, ag, ps] = await Promise.all([U.api("GET", "/admin/challenge"), U.api("GET", "/admin/leads").then((x) => x.leads).catch(() => []), U.api("GET", "/admin/agenda-settings").catch(() => null), U.api("GET", "/admin/points-settings").catch(() => null)]);
+  const s = r.settings; const rd = s.refDiscount || { on: false, type: "fixo", value: 0 };
+  const fc = ag?.firstCut || { on: true, price: 2000 };
+  const money = (v) => (v / 100).toFixed(2).replace(".", ",");
+  const num = (v) => Number(String(v).replace(/\./g, "").replace(",", ".")) || 0;
+  el.innerHTML = `<h2 class="page-h">Presente para amigo</h2>
+    <p class="note" style="margin-top:0">O cliente manda um link pelo WhatsApp. O amigo ganha desconto no 1º corte e quem indicou ganha desconto no plano se o amigo assinar. Fica sempre ligado, com ou sem Desafio do mês.</p>
+    ${ld.length ? `<div class="card"><div class="label">Pedidos pelo link (${ld.length})</div>
+      <ul class="history">${ld.map((l) => `<li><div><b>${U.esc(l.name)}</b><small>${l.kind === "corte" ? "Quer o 1º corte" : "Quer assinar"} · ${U.esc(l.phoneLabel)} · indicado por ${U.esc(l.referrerName)} · ${d2(l.at.slice(0, 10))}</small></div>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn small ghost" target="_blank" rel="noopener" href="${U.wa(l.phone, `Olá, ${l.name.split(" ")[0]}! Aqui é da Barbearia do Queiroz. Vi que o ${l.referrerName.split(" ")[0]} te indicou.`)}">WhatsApp</a>
         <button class="btn small" data-lok="${l.phone}">Cadastrar</button><button class="btn small ghost" data-lno="${l.phone}">Descartar</button></span></li>`).join("")}</ul>
       <p class="note" style="margin:0">“Cadastrar” cria o cliente já com a indicação ligada. Quem quer assinar: escolha o plano na ficha. Quem quer cortar: marque o horário na Agenda. Se ele assinar depois, quem indicou ganha o desconto quando ele pagar o 1º mês.</p></div>` : ""}
-    <div class="card"><div class="label">Ranking de ${r.month.slice(5)}/${r.month.slice(0, 4)}</div>
-      <ol class="rank">${r.ranking.length ? r.ranking.map((x) => `<li><span>${x.pos}º ${U.esc(x.name)}</span><b>${x.n}</b></li>`).join("") : "<li>Ninguém indicou ainda.</li>"}</ol>
-      ${r.referrals.length ? `<details><summary style="cursor:pointer;font-weight:600">Indicações (${r.referrals.length})</summary><ul class="history">${r.referrals.map((x) => `<li><span>${U.esc(x.name)} <small>${d2(x.date)} · ${x.status === "ok" ? "contou" : "recusada"}</small></span>
-        <button class="btn small ghost" data-ref="${x.referred}|${x.status === "ok" ? 0 : 1}">${x.status === "ok" ? "Recusar (suspeita)" : "Aprovar"}</button></li>`).join("")}</ul></details>` : ""}
-      <p class="note">A indicação entra quando o indicado paga o 1º mês. Para ligar a indicação, abra a ficha do cliente novo e coloque o código de quem indicou.</p></div>
-    ${(() => { const rd = s.refDiscount || { on: false, type: "fixo", value: 0 }; return `<div class="card form" id="rdf"><div class="label">Indicou, fechou, ganhou</div>
-      <p class="note" style="margin-top:0">Quando o amigo indicado paga o 1º mês, quem indicou (se for assinante) ganha desconto na próxima mensalidade. Indicou 3, ganha 3 vezes. Além dos pontos e do ranking.</p>
-      <label class="check"><input type="checkbox" id="rdon" ${rd.on ? "checked" : ""}> Ligado</label>
+    <div class="card form" id="gf"><div class="label">Regras do presente</div>
+      <label class="check"><input type="checkbox" id="fcon" ${fc.on ? "checked" : ""}> Amigo ganha preço especial no 1º corte</label>
+      <label>Preço do 1º corte (R$)<input id="fcp" inputmode="decimal" value="${money(fc.price ?? 2000)}"></label>
+      <label class="check"><input type="checkbox" id="rdon" ${rd.on ? "checked" : ""}> Quem indicou ganha desconto na mensalidade quando o amigo paga o 1º mês do plano</label>
       <div class="three" style="grid-template-columns:1fr 1fr"><label>Tipo<select id="rdtype"><option value="fixo" ${rd.type !== "pct" ? "selected" : ""}>Valor (R$)</option><option value="pct" ${rd.type === "pct" ? "selected" : ""}>% do plano</option></select></label>
-      <label>Quanto<input id="rdval" inputmode="decimal" value="${rd.type === "pct" ? rd.value : (rd.value / 100).toFixed(2).replace(".", ",")}"></label></div>
-      <p class="note">Pix: o desconto sai sozinho no próximo Pix do plano (fica no mínimo R$1 a pagar; o que sobrar passa para o mês seguinte). Cartão: a assinatura não muda sozinha, então aparece abaixo em “Descontos a dar”.</p>
-      <button class="btn" id="rdsave" type="button">Salvar desconto</button></div>`; })()}
+      <label>Quanto<input id="rdval" inputmode="decimal" value="${rd.type === "pct" ? rd.value : money(rd.value)}"></label></div>
+      ${ps ? `<label>Pontos para quem indicou, se o amigo só cortar<input id="pav" type="number" min="0" value="${ps.referralAvulso ?? 50}"></label>` : ""}
+      <p class="note" style="margin:0">Pix: o desconto sai sozinho no próximo Pix do plano (fica no mínimo R$1 a pagar). Cartão: aparece abaixo em “Descontos a dar”. O 1º corte vale para cliente sem plano, novo, que nunca foi atendido.</p>
+      <label>Texto na aba Indique do cliente <span class="hint">{desconto} = % off do 1º corte, {premio} = desconto de quem indica</span><textarea id="giftText" style="min-height:110px">${U.esc(s.giftText || "")}</textarea></label>
+      <label>Mensagem do WhatsApp <span class="hint">{preco} = 1º corte, {preco_cheio} = preço normal, {link} = link, {codigo} = código do cliente</span><textarea id="shareText" style="min-height:120px">${U.esc(s.shareText || "")}</textarea></label>
+      <button class="btn" id="gsave" type="button">Salvar</button></div>
     <div class="card"><div class="label">Descontos a dar (${(r.credits || []).length})</div>
       ${(r.credits || []).length ? `<ul class="history">${r.credits.map((c) => `<li><div><b>${U.esc(c.name)}</b><small>${c.card ? "Cartão: dar à mão (ex.: estornar parte ou abater no avulso)" : "Pix: sai sozinho no próximo Pix do plano"}</small></div>
         <span style="display:flex;gap:6px;align-items:center"><b>${U.brl(c.amount)}</b><button class="btn small ghost" data-cr="${c.uid}">Já dei</button></span></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Ninguém com desconto para usar agora.</p>`}</div>
+    ${r.referrals.length ? `<div class="card"><div class="label">Indicações que viraram plano este mês (${r.referrals.length})</div><ul class="history">${r.referrals.map((x) => `<li><span>${U.esc(x.name)} <small>${d2(x.date)} · ${x.status === "ok" ? "contou" : "recusada"}</small></span>
+        <button class="btn small ghost" data-ref="${x.referred}|${x.status === "ok" ? 0 : 1}">${x.status === "ok" ? "Recusar (suspeita)" : "Aprovar"}</button></li>`).join("")}</ul>
+      <p class="note" style="margin:0">Recusar tira os pontos, o desconto e a posição no ranking.</p></div>` : ""}`;
+  el.querySelectorAll("[data-ref]").forEach((b) => (b.onclick = async () => { const [id, ok] = b.dataset.ref.split("|"); try { await U.api("POST", `/admin/challenge/referral/${r.month}/${id}`, { ok: ok === "1" }); ownerGift(el); } catch (e) { U.toast(e.message); } }));
+  el.querySelectorAll("[data-lok]").forEach((b) => (b.onclick = async () => {
+    try { const x = await U.api("POST", `/admin/leads/${b.dataset.lok}/ok`, {}); U.toast(x.note || "Cliente cadastrado com a indicação."); await ownerGift(el); U.openClient(x.clientId); } catch (e) { U.toast(e.message); }
+  }));
+  el.querySelectorAll("[data-lno]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
+    try { await U.api("POST", `/admin/leads/${b.dataset.lno}/no`, {}); ownerGift(el); } catch (e) { U.toast(e.message); }
+  }));
+  el.querySelectorAll("[data-cr]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
+    try { await U.api("POST", `/admin/challenge/credit/${b.dataset.cr}`, {}); U.toast("Desconto marcado como dado."); ownerGift(el); } catch (e) { U.toast(e.message); }
+  }));
+  el.querySelector("#gsave").onclick = async () => {
+    const q = (id) => el.querySelector(id); const type = q("#rdtype").value; const raw = num(q("#rdval").value);
+    try {
+      await U.api("PUT", "/admin/challenge", { refDiscount: { on: q("#rdon").checked, type, value: type === "pct" ? Math.round(raw) : Math.round(raw * 100) }, giftText: q("#giftText").value, shareText: q("#shareText").value });
+      await U.api("PUT", "/admin/agenda-settings", { firstCut: { on: q("#fcon").checked, price: Math.round(num(q("#fcp").value) * 100) } });
+      if (q("#pav")) await U.api("PUT", "/admin/points-settings", { referralAvulso: q("#pav").value });
+      U.toast("Salvo."); ownerGift(el);
+    } catch (e) { U.toast(e.message); }
+  };
+}
+
+async function ownerChallenge(el) {
+  const r = await U.api("GET", "/admin/challenge");
+  const s = r.settings;
+  el.innerHTML = `<h2 class="page-h">Desafio do mês</h2>
+    <p class="note" style="margin-top:0">Competição do mês: quem mais indicar amigos que assinaram ganha os prêmios. Conta as mesmas indicações do Presente para amigo. Desligar o desafio não desliga o presente.</p>
+    <div class="card"><div class="label">Ranking de ${r.month.slice(5)}/${r.month.slice(0, 4)}</div>
+      <ol class="rank">${r.ranking.length ? r.ranking.map((x) => `<li><span>${x.pos}º ${U.esc(x.name)}</span><b>${x.n}</b></li>`).join("") : "<li>Ninguém indicou ainda.</li>"}</ol>
+      <p class="note">Indicação entra quando o amigo paga o 1º mês do plano. Recusar uma indicação suspeita: Clientes › Presente para amigo.</p></div>
     <div class="card form" id="cf">
       <label class="check"><input type="checkbox" name="enabled" ${s.enabled ? "checked" : ""}> Desafio ligado (aparece no app do cliente)</label>
       <label>Título<input name="title" value="${U.esc(s.title)}"></label>
       <label>Regras<textarea name="rules" style="min-height:80px">${U.esc(s.rules)}</textarea></label>
-      <label>Texto do presente na aba Indique <span class="hint">{desconto} = % off do 1º corte, {premio} = desconto de quem indica</span><textarea name="giftText" style="min-height:70px">${U.esc(s.giftText || "")}</textarea></label>
-      <label>Mensagem de indicação no WhatsApp <span class="hint">{preco} = 1º corte, {preco_cheio} = preço normal, {link} = link, {codigo} = código do cliente</span><textarea name="shareText" style="min-height:80px">${U.esc(s.shareText || "")}</textarea></label>
       <label>Prêmios <span class="hint">uma linha por prêmio</span><textarea name="prizes" style="min-height:110px">${U.esc(s.prizes)}</textarea></label>
       <button class="btn" id="save" type="button">Salvar desafio</button></div>`;
-  el.querySelectorAll("[data-ref]").forEach((b) => (b.onclick = async () => { const [id, ok] = b.dataset.ref.split("|"); try { await U.api("POST", `/admin/challenge/referral/${r.month}/${id}`, { ok: ok === "1" }); ownerChallenge(el); } catch (e) { U.toast(e.message); } }));
-  el.querySelectorAll("[data-lok]").forEach((b) => (b.onclick = async () => {
-    try { const x = await U.api("POST", `/admin/leads/${b.dataset.lok}/ok`, {}); U.toast(x.note || "Cliente cadastrado com a indicação. Escolha o plano na ficha."); await ownerChallenge(el); U.openClient(x.clientId); } catch (e) { U.toast(e.message); }
-  }));
-  el.querySelectorAll("[data-lno]").forEach((b) => (b.onclick = async () => {
-    if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
-    try { await U.api("POST", `/admin/leads/${b.dataset.lno}/no`, {}); ownerChallenge(el); } catch (e) { U.toast(e.message); }
-  }));
-  el.querySelectorAll("[data-cr]").forEach((b) => (b.onclick = async () => {
-    if (b.dataset.c !== "1") { b.dataset.c = "1"; b.textContent = "Confirmar"; return; }
-    try { await U.api("POST", `/admin/challenge/credit/${b.dataset.cr}`, {}); U.toast("Desconto marcado como dado."); ownerChallenge(el); } catch (e) { U.toast(e.message); }
-  }));
-  el.querySelector("#rdsave").onclick = async () => {
-    const type = el.querySelector("#rdtype").value; const raw = Number(String(el.querySelector("#rdval").value).replace(/\./g, "").replace(",", ".")) || 0;
-    try { await U.api("PUT", "/admin/challenge", { refDiscount: { on: el.querySelector("#rdon").checked, type, value: type === "pct" ? Math.round(raw) : Math.round(raw * 100) } }); U.toast("Desconto salvo."); ownerChallenge(el); } catch (e) { U.toast(e.message); }
-  };
   el.querySelector("#save").onclick = async () => {
     const f = el.querySelector("#cf");
-    try { await U.api("PUT", "/admin/challenge", { enabled: f.querySelector("[name=enabled]").checked, title: f.querySelector("[name=title]").value, rules: f.querySelector("[name=rules]").value, prizes: f.querySelector("[name=prizes]").value, shareText: f.querySelector("[name=shareText]").value, giftText: f.querySelector("[name=giftText]").value }); U.toast("Salvo."); } catch (e) { U.toast(e.message); }
+    try { await U.api("PUT", "/admin/challenge", { enabled: f.querySelector("[name=enabled]").checked, title: f.querySelector("[name=title]").value, rules: f.querySelector("[name=rules]").value, prizes: f.querySelector("[name=prizes]").value }); U.toast("Salvo."); } catch (e) { U.toast(e.message); }
   };
 }
 
