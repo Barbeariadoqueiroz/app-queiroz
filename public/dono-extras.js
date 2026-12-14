@@ -39,6 +39,7 @@ async function ownerPoints(el) {
           <label>Pix até o dia 8<input name="pixOnTime" type="number" min="0" value="${ps.pixOnTime}"></label>
           <label>Avaliar<input name="rate" type="number" min="0" value="${ps.rate}"></label>
           <label>Indicação que assinou<input name="referral" type="number" min="0" value="${ps.referral}"></label>
+          <label>Indicação que só cortou<input name="referralAvulso" type="number" min="0" value="${ps.referralAvulso ?? 50}"></label>
           <label>Aniversário<input name="birthday" type="number" min="0" value="${ps.birthday}"></label>
           <label>Ligar os avisos (1 vez)<input name="pushOn" type="number" min="0" value="${ps.pushOn ?? 50}"></label>
           <label>Validade<select name="validityMonths">${[3, 6, 9, 12, 18, 24].map((m) => `<option value="${m}" ${ps.validityMonths === m ? "selected" : ""}>${m} meses</option>`).join("")}</select></label>
@@ -55,7 +56,7 @@ async function ownerPoints(el) {
     el.querySelector("#save").onclick = async () => {
       read(); const f = el.querySelector("#pf"); const v = (n) => f.querySelector(`[name=${n}]`);
       try {
-        const r = await U.api("PUT", "/admin/points-settings", { enabled: v("enabled").checked, perReal: v("perReal").value, pixOnTime: v("pixOnTime").value, rate: v("rate").value, referral: v("referral").value, birthday: v("birthday").value, pushOn: v("pushOn").value, validityMonths: v("validityMonths").value, plan: { corte: v("planCorte").value, completo: v("planCompleto").value }, rewards });
+        const r = await U.api("PUT", "/admin/points-settings", { enabled: v("enabled").checked, perReal: v("perReal").value, pixOnTime: v("pixOnTime").value, rate: v("rate").value, referral: v("referral").value, referralAvulso: v("referralAvulso").value, birthday: v("birthday").value, pushOn: v("pushOn").value, validityMonths: v("validityMonths").value, plan: { corte: v("planCorte").value, completo: v("planCompleto").value }, rewards });
         Object.assign(ps, r); rewards = r.rewards.map((x) => ({ ...x })); U.toast("Pontos salvos."); draw();
       } catch (e) { U.toast(e.message); }
     };
@@ -67,11 +68,11 @@ async function ownerChallenge(el) {
   const [r, ld] = await Promise.all([U.api("GET", "/admin/challenge"), U.api("GET", "/admin/leads").then((x) => x.leads).catch(() => [])]);
   const s = r.settings;
   el.innerHTML = `<h2 class="page-h">Desafio do mês</h2>
-    ${ld.length ? `<div class="card"><div class="label">Pedidos para assinar pelo link (${ld.length})</div>
-      <ul class="history">${ld.map((l) => `<li><div><b>${U.esc(l.name)}</b><small>${U.esc(l.phoneLabel)} · indicado por ${U.esc(l.referrerName)} · ${d2(l.at.slice(0, 10))}</small></div>
+    ${ld.length ? `<div class="card"><div class="label">Pedidos pelo link de indicação (${ld.length})</div>
+      <ul class="history">${ld.map((l) => `<li><div><b>${U.esc(l.name)}</b><small>${l.kind === "corte" ? "Quer cortar (avulso)" : "Quer assinar"} · ${U.esc(l.phoneLabel)} · indicado por ${U.esc(l.referrerName)} · ${d2(l.at.slice(0, 10))}</small></div>
         <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><a class="btn small ghost" target="_blank" rel="noopener" href="${U.wa(l.phone, `Olá, ${l.name.split(" ")[0]}! Aqui é da Barbearia do Queiroz. Vi que o ${l.referrerName.split(" ")[0]} te indicou para o clube.`)}">WhatsApp</a>
         <button class="btn small" data-lok="${l.phone}">Cadastrar</button><button class="btn small ghost" data-lno="${l.phone}">Descartar</button></span></li>`).join("")}</ul>
-      <p class="note" style="margin:0">“Cadastrar” cria o cliente já com a indicação ligada. Depois abra a ficha e escolha o plano.</p></div>` : ""}
+      <p class="note" style="margin:0">“Cadastrar” cria o cliente já com a indicação ligada. Quem quer assinar: escolha o plano na ficha. Quem quer cortar: marque o horário na Agenda. Se ele assinar depois, quem indicou ganha o desconto quando ele pagar o 1º mês.</p></div>` : ""}
     <div class="card"><div class="label">Ranking de ${r.month.slice(5)}/${r.month.slice(0, 4)}</div>
       <ol class="rank">${r.ranking.length ? r.ranking.map((x) => `<li><span>${x.pos}º ${U.esc(x.name)}</span><b>${x.n}</b></li>`).join("") : "<li>Ninguém indicou ainda.</li>"}</ol>
       ${r.referrals.length ? `<details><summary style="cursor:pointer;font-weight:600">Indicações (${r.referrals.length})</summary><ul class="history">${r.referrals.map((x) => `<li><span>${U.esc(x.name)} <small>${d2(x.date)} · ${x.status === "ok" ? "contou" : "recusada"}</small></span>

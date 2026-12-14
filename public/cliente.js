@@ -317,12 +317,12 @@ export function ratingCard(p, tags, after) {
 async function renderIndique(me, shell) {
   const [ch, pts] = await Promise.all([U.api("GET", "/extras/challenge").catch(() => null), U.api("GET", "/extras/points").catch(() => null)]);
   if (!ch) { U.$app.innerHTML = shell(`<div class="alert">Não deu para carregar agora. Tente de novo.</div>`); return; }
-  const share = `Vem pro clube da Barbearia do Queiroz! Pede seu plano por este link: ${location.origin}/indicacao/${ch.code} (ou fala meu código ${ch.code} na barbearia).`;
+  const share = `Vem pro clube da Barbearia do Queiroz! Pede seu plano ou marca um corte por este link: ${location.origin}/indicacao/${ch.code} (ou fala meu código ${ch.code} na barbearia).`;
   const ref = pts?.enabled && pts.rules?.referral ? pts.rules.referral : 0;
   U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">Indique e ganhe 🎁</h2>
     <section class="card"><div class="label">Seu código</div>
       <div class="code-box" style="margin-top:8px">Seu código: <b>${U.esc(ch.code)}</b></div>
-      <p class="note" style="margin:6px 0 10px">Mande o link pelo WhatsApp: seu amigo pede o plano por ele e já fica ligado a você. Ou ele fala o código na barbearia. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar.` : ""}</p>
+      <p class="note" style="margin:6px 0 10px">Mande o link pelo WhatsApp: seu amigo pede o plano ou um corte por ele e já fica ligado a você. Ou ele fala o código na barbearia. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar${pts.rules.referralAvulso ? ` e <b>${pts.rules.referralAvulso}</b> se ele só vier cortar` : ""}.` : ""}</p>
       <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">Compartilhar no WhatsApp</a></section>
     ${ch.refDiscount && ch.isPlan ? `<section class="card"><div class="label">Indicou, fechou, ganhou</div>
       <p style="margin:6px 0">Cada amigo que pagar o 1º mês te dá <b>${ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`} de desconto</b> na sua próxima mensalidade. Indicou 3, ganha 3 vezes.</p>
@@ -359,6 +359,7 @@ export async function renderMore(me, shell) {
         ${pts.rules.pixOnTime ? `<li><span>Pix pago até o dia 8</span><b>+${pts.rules.pixOnTime}</b></li>` : ""}
         ${pts.rules.rate ? `<li><span>Avaliar o atendimento</span><b>+${pts.rules.rate}</b></li>` : ""}
         ${pts.rules.referral ? `<li><span>Amigo indicado que assinar (aba Indique)</span><b>+${pts.rules.referral}</b></li>` : ""}
+        ${pts.rules.referralAvulso ? `<li><span>Amigo indicado que veio cortar</span><b>+${pts.rules.referralAvulso}</b></li>` : ""}
         ${pts.rules.birthday ? `<li><span>Aniversário</span><b>+${pts.rules.birthday}</b></li>` : ""}
       </ul><p class="note">Os pontos valem ${pts.validityMonths} meses.</p></details>
       <details style="margin-top:8px"><summary style="cursor:pointer;font-weight:600">Extrato</summary><ul class="history">${pts.entries.length ? pts.entries.map((e) => `<li><div>${U.esc(e.what)}<small>${e.date.split("-").reverse().join("/")}</small></div><b class="${e.pts > 0 ? "ok-t" : ""}">${e.pts > 0 ? "+" : ""}${e.pts}</b></li>`).join("") : `<li>Nenhum ponto ainda.</li>`}</ul></details>
