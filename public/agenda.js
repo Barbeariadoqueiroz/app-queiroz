@@ -552,31 +552,35 @@ async function ownerTeam(el) {
     el.innerHTML = `<h2 class="page-h">Barbeiros e horários</h2>
       <div class="card"><label class="check"><input type="checkbox" id="ownerB" ${r.ownerBarber ? "checked" : ""}> <b>Eu também atendo</b></label>
         <p class="note" style="margin:4px 0 0">Ligado, você aparece na agenda como barbeiro, com o seu próprio horário.</p></div>
-      <div class="toolbar"><button class="btn small" id="newB">+ Novo barbeiro</button><button class="btn small ghost" id="blkT">Fechar um horário (igreja, folga…)</button></div>
+      <div class="toolbar"><button class="btn small" id="newB">+ Novo barbeiro</button><button class="btn small ghost" id="newR">+ Recepção (só vendas)</button><button class="btn small ghost" id="blkT">Fechar um horário (igreja, folga…)</button></div>
       <div class="list">${r.team.length ? r.team.map((b) => `<button class="item" data-b="${b.id}"><div class="who"><b>${U.esc(b.name)}${b.role === "dono" ? " (você)" : ""}</b>
-        <small>${U.esc(b.phoneLabel)} · ${[1, 2, 3, 4, 5, 6, 0].filter((d) => b.hours[d]).map((d) => WD3[d]).join(", ") || "sem dias"}${b.role === "barbeiro" && !b.hasPin ? " · ainda não entrou no app" : ""}</small></div>
+        <small>${b.salesOnly ? `Recepção: só vendas e comissão${b.phoneLabel ? ` · ${U.esc(b.phoneLabel)}` : ""}` : `${U.esc(b.phoneLabel)} · ${[1, 2, 3, 4, 5, 6, 0].filter((d) => b.hours[d]).map((d) => WD3[d]).join(", ") || "sem dias"}${b.role === "barbeiro" && !b.hasPin ? " · ainda não entrou no app" : ""}`}</small></div>
         ${b.active ? "" : `<span class="chip off">Desativado</span>`}</button>`).join("") : `<div class="empty">Nenhum barbeiro cadastrado.</div>`}</div>
       <p class="note">O barbeiro entra com o celular e um código de 4 números, pelo link que você manda no WhatsApp. Ele vê só a agenda dele; nada de faturamento.</p>`;
     el.querySelector("#blkT").onclick = async () => { await loadInfo(true); if (!S.info.barbers.length) return U.toast("Cadastre um barbeiro primeiro."); blockSheet(async () => {}, { ownerMode: true }); };
     el.querySelector("#ownerB").onchange = async (e) => { try { await U.api("POST", "/admin/team/me", { barber: e.target.checked }); U.toast("Salvo."); draw(); } catch (err) { U.toast(err.message); } };
     el.querySelector("#newB").onclick = () => barberSheet(null, draw);
+    el.querySelector("#newR").onclick = () => barberSheet({ salesOnly: true, isNew: true, hours: {} }, draw);
     el.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => barberSheet(r.team.find((x) => x.id === b.dataset.b), draw)));
   };
   await draw();
 }
 
 function barberSheet(b, after) {
+  const so = !!b?.salesOnly;
+  if (b?.isNew) b = null;
   const isOwner = b?.role === "dono";
-  const sh = U.openSheet(b ? b.name : "Novo barbeiro", `<form class="form" id="tf">
-    ${b && !isOwner ? `<button type="button" class="btn block" id="acc">${b.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>` : ""}
+  const sh = U.openSheet(b ? b.name : so ? "Recepção" : "Novo barbeiro", `<form class="form" id="tf">
+    ${so ? `<p class="note" style="margin-top:0">Recepção não aparece na agenda nem para o cliente. Serve para escolher em "Quem vendeu" na venda (com o seu login) e para a comissão dela entrar em Pagar barbeiros. Comissão por produto: a mesma de cada produto.</p>` : ""}
+    ${b && !isOwner && !so ? `<button type="button" class="btn block" id="acc">${b.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>` : ""}
     <label>Nome<input name="name" value="${U.esc(b?.name || "")}" required></label>
-    ${isOwner ? "" : `<label>Celular (WhatsApp)<input name="phone" type="tel" inputmode="tel" value="${U.esc(b?.phoneLabel || "")}" placeholder="(21) 99999-9999" required></label>`}
-    <div><div class="label-s">Dias e horário de trabalho</div>${hoursEditor(b?.hours || defaultHours())}</div>
+    ${isOwner ? "" : `<label>Celular (WhatsApp)${so ? ` <span class="hint">opcional</span>` : ""}<input name="phone" type="tel" inputmode="tel" value="${U.esc(b?.phoneLabel || "")}" placeholder="(21) 99999-9999" ${so ? "" : "required"}></label>`}
+    ${so ? "" : `<div><div class="label-s">Dias e horário de trabalho</div>${hoursEditor(b?.hours || defaultHours())}</div>`}
     ${b ? `<label>Ordem na agenda<input name="order" type="number" min="0" max="99" value="${b.order ?? 99}"></label>` : ""}
     ${b && !isOwner ? `<label class="check"><input type="checkbox" name="active" ${b.active ? "checked" : ""}> Ativo (desligado = perde o acesso na hora)</label>` : ""}
-    <button class="btn block" type="submit">${b ? "Salvar" : "Cadastrar barbeiro"}</button></form>`);
+    <button class="btn block" type="submit">${b ? "Salvar" : so ? "Cadastrar recepção" : "Cadastrar barbeiro"}</button></form>`);
   const f = sh.querySelector("#tf");
-  bindHours(f);
+  if (!so) bindHours(f);
   if (f.phone) f.phone.oninput = () => (f.phone.value = U.maskPhone(f.phone.value));
   const acc = sh.querySelector("#acc");
   if (acc) acc.onclick = async () => {
@@ -585,13 +589,13 @@ function barberSheet(b, after) {
   };
   f.onsubmit = async (e) => {
     e.preventDefault();
-    const body = { name: f.name.value, hours: readHours(f) };
+    const body = so ? { name: f.name.value, salesOnly: true } : { name: f.name.value, hours: readHours(f) };
     if (f.phone) body.phone = f.phone.value;
     if (f.order) body.order = f.order.value;
     if (f.active) body.active = f.active.checked;
     try {
       if (b) await U.api("PUT", `/admin/team/${b.id}`, body);
-      else { const r = await U.api("POST", "/admin/team", body); U.toast("Cadastrado. Agora mande o acesso."); await after(); return barberSheet(r.barber, after); }
+      else { const r = await U.api("POST", "/admin/team", body); if (so) { U.toast("Recepção cadastrada."); U.closeSheet(); return after(); } U.toast("Cadastrado. Agora mande o acesso."); await after(); return barberSheet(r.barber, after); }
       U.toast("Salvo."); U.closeSheet(); after();
     } catch (err) { U.toast(err.message); }
   };
