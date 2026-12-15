@@ -249,7 +249,16 @@ function renderChangePin(me, forced = false, err = "") {
       <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${n}" autocomplete="new-password" required></label>
       <button class="btn block" type="submit">Salvar novo código</button>
       ${forced ? `<button class="link" type="button" data-act="logout" style="text-align:center">Sair</button>` : `<a class="link" style="text-align:center" href="${back}" data-go>Voltar</a>`}
-    </form></section>`;
+    </form>
+    ${dono && !forced ? `<div class="card" style="margin-top:16px;text-align:left"><b>Não lembra o código atual?</b>
+      <p class="sub" style="margin:6px 0 10px">Gere códigos de recuperação novos aqui. Depois, em qualquer aparelho, toque em "Sou o dono: esqueci meu código" e use um deles para criar um código novo. Os códigos antigos deixam de valer.</p>
+      <button class="btn block ghost" type="button" id="newrc2">Gerar novos códigos de recuperação</button></div>` : ""}
+    </section>`;
+  const nrc2 = document.getElementById("newrc2");
+  if (nrc2) nrc2.onclick = async () => {
+    if (nrc2.dataset.confirm !== "1") { nrc2.dataset.confirm = "1"; nrc2.textContent = "Toque de novo para confirmar"; return; }
+    try { const r = await api("POST", "/admin/recovery-codes"); showRecoveryCodes(r.recoveryCodes, () => go(back, true)); } catch (er) { toast(er.message); }
+  };
   const f = document.getElementById("f");
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -329,7 +338,7 @@ function renderOwnerRecover(phone = "", err = "") {
 function showRecoveryCodes(codes, after) {
   $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <h1>Guarde estes códigos</h1>
-    <p class="sub">Se um dia você esquecer o seu código de 4 números, entra com um destes. Cada um vale uma vez. Tire um print ou anote num lugar seguro. Eles não aparecem de novo.</p>
+    <p class="sub">Se um dia você esquecer o seu código, entre com um destes. Cada um vale uma vez. Tire um print ou anote num lugar seguro. Eles não aparecem de novo.</p>
     <div class="help" style="font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.08em;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center">${codes.map((c) => `<span>${esc(c)}</span>`).join("")}</div>
     <div style="width:100%;max-width:360px;display:grid;gap:10px;margin-top:16px">
       <button class="btn block" id="copy" type="button">Copiar códigos</button>
