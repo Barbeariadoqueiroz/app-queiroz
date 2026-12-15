@@ -36,7 +36,7 @@ test("horários livres respeitam expediente, intervalo e ocupados", () => {
 test("fluxo da agenda: dono, barbeiro, encaixe, conflito, bloqueio", async () => {
   _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
 
   // dono também atende
   let r = await dono("POST", "/admin/team/me", { barber: true });

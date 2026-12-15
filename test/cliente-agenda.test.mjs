@@ -34,7 +34,7 @@ function client(hoje = "2026-12-09", agora = "08:00") {
 async function setup() {
   _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
   await dono("POST", "/admin/team/me", { barber: true });
   const mk = async (name, phone, plan, method = "pix") => {
     const r = await dono("POST", "/admin/clients", { name, phone, plan, method, startCycle: "2026-12" });
@@ -87,6 +87,7 @@ test("cancelar a tempo devolve o corte da semana; em cima da hora perde", async 
 
 test("avulso com Pix antecipado: segura 15 min, webhook confirma, cancelar a tempo vira crédito ou devolução", async () => {
   const { dono, mk } = await setup();
+  await dono("PUT", "/admin/agenda-settings", { firstCut: { on: false, price: 2000 } }); // 1º corte R$20 tem teste próprio
   const c = await mk("Pedro Avulso", "21955554444", "nenhum");
   let r = await c("POST", "/agenda/my/book", { date: "2026-12-10", start: "11:00", services: ["corte"], payment: "pix" });
   assert.equal(r.data.appt.status, "aguardando_pagamento"); assert.match(r.data.payUrl, /infinitepay/);

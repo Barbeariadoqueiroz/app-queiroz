@@ -24,7 +24,7 @@ const FOTO = "data:image/jpeg;base64," + Buffer.from("fake-jpeg").toString("base
 test("histórico de cortes", async () => {
   _useMemoryStore();
   const dono = client();
-  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "1234" });
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
   const mk = async (name, phone, pin) => {
     const b = (await dono("POST", "/admin/team", { name, phone })).data.barber;
     const tok = (await dono("POST", `/admin/team/${b.id}/access`)).data.link.split("/acesso/")[1];

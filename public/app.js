@@ -96,7 +96,8 @@ async function faqPage(shell, target = $app) {
   target.innerHTML = shell(`<h2 style="margin:4px 0 12px">Dúvidas</h2>
     <div class="card faq">${items.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a).replace(/\n/g, "<br>")}</p></details>`).join("") || `<p class="note" style="margin:0">Nenhuma pergunta ainda.</p>`}</div>
     <p class="note">Não achou a resposta?</p>
-    <a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Tenho uma dúvida sobre o app.")}">Falar no WhatsApp</a>`);
+    <a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Tenho uma dúvida sobre o app.")}">Falar no WhatsApp</a>
+    <a class="btn ghost block" style="margin-top:10px" href="${homeFor(ME?.user?.role)}/codigo" data-go>🔒 Trocar meu código</a>`);
 }
 
 document.addEventListener("click", async (e) => {
@@ -133,6 +134,8 @@ async function render() {
     let me;
     try { me = await api("GET", "/me"); } catch (e) { if (e.status === 401) return go("/entrar", true); throw e; }
     ME = me;
+    if (me.user.role === "dono" && me.user.needsNewPin) return renderChangePin(me, true);
+    if (/^\/(app|barbeiro|painel)\/codigo$/.test(p)) return renderChangePin(me);
     if (me.user.role === "dono") { if (!p.startsWith("/painel")) history.replaceState({}, "", "/painel"); return renderOwner(me); }
     if (me.user.role === "barbeiro") { if (!p.startsWith("/barbeiro")) history.replaceState({}, "", "/barbeiro"); return AG.renderBarber(me); }
     if (!p.startsWith("/app")) history.replaceState({}, "", "/app");
@@ -155,13 +158,14 @@ function renderLogin(errorMsg = "") {
     <form id="f" novalidate>
       ${errorMsg ? `<div class="err">${esc(errorMsg)}</div>` : ""}
       <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" required></label>
-      <label>Código de 4 números<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="current-password" placeholder="••••" required></label>
+      <label>Seu código<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" placeholder="4 números (dono: 6)" required></label>
       <button class="btn block" type="submit">Entrar</button>
       ${CONFIG.previewSetup ? `<a class="btn ghost block" href="${esc(CONFIG.previewSetup)}" data-go>Prévia: criar o acesso do dono</a>` : ""}
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
         <button class="link" type="button" id="help">Primeiro acesso?</button>
         <button class="link" type="button" id="forgot">Esqueci meu código</button>
       </div>
+      <button class="btn ghost block" type="button" id="ownerforgot">Sou o dono: esqueci meu código</button>
     </form>
     <div class="help" id="helpbox" hidden>
       O acesso é liberado pela barbearia. Peça o seu link pelo WhatsApp: ele chega no seu celular e você cria o código na hora.
@@ -172,6 +176,7 @@ function renderLogin(errorMsg = "") {
   f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
   document.getElementById("help").onclick = () => (document.getElementById("helpbox").hidden = false);
   document.getElementById("forgot").onclick = () => renderForgot(f.phone.value);
+  document.getElementById("ownerforgot").onclick = () => renderOwnerRecover(f.phone.value);
   f.onsubmit = async (e) => {
     e.preventDefault();
     const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
@@ -179,6 +184,33 @@ function renderLogin(errorMsg = "") {
       const r = await api("POST", "/login", { phone: f.phone.value, pin: f.pin.value });
       go(homeFor(r.role), true);
     } catch (err) { renderLogin(err.message); }
+  };
+}
+
+// ---------- trocar meu código ----------
+function renderChangePin(me, forced = false, err = "") {
+  const n = me.user.role === "dono" ? 6 : 4;
+  const back = homeFor(me.user.role);
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    <h1>${forced ? `Crie seu novo código de ${n} números` : "Trocar meu código"}</h1>
+    <p class="sub">${forced ? "Para mais segurança, o código do dono agora tem 6 números. Digite o código que você usa hoje e crie o novo." : `Digite o código atual e escolha um novo de ${n} números.`} Não mande seu código para ninguém, nem por WhatsApp.</p>
+    <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
+      <label>Código atual<input name="cur" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required></label>
+      <label>Novo código (${n} números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${n}" autocomplete="new-password" required></label>
+      <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${n}" autocomplete="new-password" required></label>
+      <button class="btn block" type="submit">Salvar novo código</button>
+      ${forced ? `<button class="link" type="button" data-act="logout" style="text-align:center">Sair</button>` : `<a class="link" style="text-align:center" href="${back}" data-go>Voltar</a>`}
+    </form></section>`;
+  const f = document.getElementById("f");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!new RegExp(`^\\d{${n}}$`).test(f.pin.value)) return renderChangePin(me, forced, `O novo código precisa ter ${n} números.`);
+    if (f.pin.value !== f.pin2.value) return renderChangePin(me, forced, "Os dois códigos novos não são iguais.");
+    try {
+      await api("POST", "/me/pin", { current: f.cur.value, pin: f.pin.value });
+      toast("Pronto! Código novo salvo.");
+      go(back, true);
+    } catch (er) { renderChangePin(me, forced, er.message); }
   };
 }
 
@@ -220,8 +252,8 @@ function renderOwnerRecover(phone = "", err = "") {
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
       <label>Seu celular<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" value="${esc(phone)}" required></label>
       <label>Código de recuperação<input name="code" autocapitalize="characters" autocomplete="one-time-code" placeholder="ABCD-1234" required></label>
-      <label>Novo código (4 números)<input name="pin" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
-      <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password" required></label>
+      <label>Novo código (6 números)<input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
+      <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
       <button class="btn block" type="submit">Salvar e entrar</button>
       <a class="link" style="text-align:center" href="/entrar" data-go>Voltar</a>
     </form></section>`;
@@ -229,7 +261,7 @@ function renderOwnerRecover(phone = "", err = "") {
   f.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
   f.onsubmit = async (e) => {
     e.preventDefault();
-    if (!/^\d{4}$/.test(f.pin.value)) return renderOwnerRecover(f.phone.value, "O código precisa ter 4 números.");
+    if (!/^\d{6}$/.test(f.pin.value)) return renderOwnerRecover(f.phone.value, "O código do dono precisa ter 6 números.");
     if (f.pin.value !== f.pin2.value) return renderOwnerRecover(f.phone.value, "Os dois códigos não são iguais.");
     try {
       const r = await api("POST", "/forgot/owner", { phone: f.phone.value, code: f.code.value, pin: f.pin.value });
@@ -322,8 +354,8 @@ async function renderAccess(token) {
         ${err ? `<div class="err">${esc(err)}</div>` : ""}
         ${info.setup ? `<label>Seu nome<input name="name" autocomplete="name" required></label>
         <label>Seu celular com DDD<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" required></label>` : ""}
-        <label>Código (4 números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
-        <label>Repita o código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="new-password" required></label>
+        <label>Código (${info.setup ? 6 : 4} números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${info.setup ? 6 : 4}" autocomplete="new-password" required></label>
+        <label>Repita o código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${info.setup ? 6 : 4}" autocomplete="new-password" required></label>
         ${info.needsBirthDate ? BIRTH_FIELD : ""}
         ${info.termsVersion ? `<label class="check" style="color:var(--head-soft)"><input type="checkbox" name="terms"> <span>Li e aceito os <a href="#" id="seeterms">Termos de Uso e a Política de Privacidade</a></span></label>` : ""}
         <button class="btn block" type="submit">Salvar e entrar</button>
@@ -334,7 +366,8 @@ async function renderAccess(token) {
     const st = document.getElementById("seeterms"); if (st) st.onclick = (e) => { e.preventDefault(); CL.showTermsSheet(); };
     f.onsubmit = async (e) => {
       e.preventDefault();
-      if (!/^\d{4}$/.test(f.pin.value)) return draw("O código precisa ter 4 números.");
+      const need = info.setup ? 6 : 4;
+      if (!new RegExp(`^\\d{${need}}$`).test(f.pin.value)) return draw(`O código precisa ter ${need} números.`);
       if (f.pin.value !== f.pin2.value) return draw("Os dois códigos não são iguais.");
       if (f.birth && !/^\d{2}\/\d{2}\/\d{4}$/.test(f.birth.value)) return draw("Informe a data de nascimento (dd/mm/aaaa).");
       if (f.terms && !f.terms.checked) return draw("Para usar o app, aceite os Termos de Uso e a Política de Privacidade.");
@@ -468,7 +501,7 @@ const OWNER_MENU = [
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 
