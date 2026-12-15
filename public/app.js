@@ -874,7 +874,7 @@ function clientSheet(c) {
         <label>Cortes do plano<select name="cutsMode"><option value="">Padrão (1 por semana, o 5º do mês é cortesia)</option><option value="x" ${c?.planCuts ? "selected" : ""}>Diferente para este cliente</option></select></label>
         <div id="cutsx" class="two" ${c?.planCuts ? "" : "hidden"} style="margin-top:8px">
           <label>Quantos cortes<input name="cutsN" type="number" inputmode="numeric" min="1" max="10" value="${c?.planCuts?.n || 2}"></label>
-          <label>Por<select name="cutsPer"><option value="mes" ${c?.planCuts?.per !== "semana" ? "selected" : ""}>mês (dia 8 a 7)</option><option value="semana" ${c?.planCuts?.per === "semana" ? "selected" : ""}>semana</option></select></label>
+          <label>Por<select name="cutsPer"><option value="mes" ${c?.planCuts?.per !== "semana" ? "selected" : ""}>mês (máx. 1 por semana)</option><option value="semana" ${c?.planCuts?.per === "semana" ? "selected" : ""}>semana</option></select></label>
         </div>
         <p class="note" id="cutsinfo" style="margin:6px 0 0"></p>
       </div>
@@ -919,7 +919,7 @@ function clientSheet(c) {
     const n = Math.max(1, parseInt(cf.cutsN.value, 10) || 1);
     if (!plan || !price) { info.textContent = ""; return; }
     const per = on ? (cf.cutsPer.value === "mes" ? n : 4 * n) : 4;
-    info.textContent = on ? `Cada corte do plano vale ${brl(Math.round(price / per))} para a comissão (${brl(price)} ÷ ${per}). Passou de ${n} ${cf.cutsPer.value === "mes" ? "no mês" : "na semana"}, o corte sai como avulso.` : `Cada corte do plano vale ${brl(Math.round(price / 4))} para a comissão (${brl(price)} ÷ 4).`;
+    info.textContent = on ? `Cada corte do plano vale ${brl(Math.round(price / per))} para a comissão (${brl(price)} ÷ ${per}). ${cf.cutsPer.value === "mes" ? `No máximo 1 por semana. Passou de ${n} no mês ou de 1 na semana, o corte sai como avulso.` : `Passou de ${n} na semana, o corte sai como avulso.`}` : `Cada corte do plano vale ${brl(Math.round(price / 4))} para a comissão (${brl(price)} ÷ 4).`;
   };
   ["cutsMode", "cutsN", "cutsPer", "plan", "price"].forEach((n) => cf[n]?.addEventListener("input", cutsInfo));
   ["cutsMode", "cutsPer", "plan"].forEach((n) => cf[n]?.addEventListener("change", cutsInfo));
