@@ -88,3 +88,22 @@ test("plano pago junto com outro cliente (pai paga o do filho maior)", async () 
   r = await dono("GET", "/admin/overview");
   assert.equal(r.data.clients.find((c) => c.id === filho.id).method, "cartao");
 });
+
+test("plano de dias: dono configura; config mostra; staff não marca pelo plano fora do dia", async () => {
+  _useMemoryStore();
+  const dono = client();
+  await dono("POST", "/access/setup-123", { name: "Filipe", phone: "(21) 96436-8195", pin: "123456" });
+  let r = await dono("GET", "/admin/plano-dias"); assert.equal(r.data.enabled, false);
+  r = await dono("PUT", "/admin/plano-dias", { enabled: true, days: [1, 2, 3], corte: "85,00", completo: "105" });
+  assert.equal(r.status, 200); assert.equal(r.data.corte, 8500); assert.equal(r.data.completo, 10500);
+  r = await dono("GET", "/config"); const p = r.data.plans.find((x) => x.id === "corte_dias");
+  assert.equal(p.offered, true); assert.equal(p.price, 8500);
+  r = await dono("POST", "/admin/clients", { name: "Novo Cliente", phone: "21977776666", plan: "corte_dias", method: "pix" });
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  const id = r.data.client.id;
+  const bb = await dono("POST", "/admin/team", { name: "João Pedro", phone: "21988887777" });
+  r = await dono("POST", "/agenda/appts", { barberId: bb.data.barber?.id || bb.data.user?.id || bb.data.member?.id, date: "2026-12-18", start: "10:00", services: ["corte"], clientId: id, payment: "plano" }, "2026-12-15");
+  assert.equal(r.status, 400); assert.match(r.data.error, /seg a qua/);
+  r = await dono("PUT", "/admin/plano-dias", { enabled: false });
+  r = await dono("GET", "/config"); assert.equal(r.data.plans.find((x) => x.id === "corte_dias").offered, false);
+});

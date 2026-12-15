@@ -1,6 +1,6 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=9";
-import { initAgenda } from "/agenda.js?v=27";
+import { initAgenda } from "/agenda.js?v=28";
 import { initCliente } from "/cliente.js?v=23";
 import { initDonoExtras } from "/dono-extras.js?v=18";
 import { initBarbeiro } from "/barbeiro.js?v=16";
@@ -384,11 +384,41 @@ function renderBirth(user, err = "") {
   };
 }
 
+const DAYS_TXT = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+function daysTxt(days) { const d = [...(days || [])].sort(); const run = d.length > 2 && d.every((x, i) => !i || x === d[i - 1] + 1); return run ? `de ${DAYS_TXT[d[0]]} a ${DAYS_TXT[d.at(-1)]}` : d.map((x) => DAYS_TXT[x]).join(", ").replace(/, ([^,]*)$/, " e $1"); }
+// ---------- Plano de dias (ex.: seg a qua, mais barato, para cliente novo) ----------
+async function ownerPlanDays(el) {
+  let c; try { c = await api("GET", "/admin/plano-dias"); } catch (e) { el.innerHTML = `<div class="alert red">${esc(e.message)}</div>`; return; }
+  const money = (v) => (v / 100).toFixed(2).replace(".", ",");
+  el.innerHTML = `<h2 class="page-h">Plano de dias (cliente novo)</h2>
+    <p class="note">Um plano mais barato que só vale em alguns dias da semana. Cobre o mesmo que o Plano Corte ou o Plano Completo. Em outro dia, o corte sai pelo preço avulso, e o app avisa antes de confirmar.</p>
+    <form class="form card" id="pdf">
+      <label class="check"><input type="checkbox" name="enabled" ${c.enabled ? "checked" : ""}> <b>Plano ligado</b> (aparece para os clientes)</label>
+      <div class="label" style="margin-top:6px">Dias em que o plano vale</div>
+      <div class="toolbar" style="margin:0">${DAYS_TXT.map((d, i) => `<label class="check"><input type="checkbox" name="d${i}" ${c.days.includes(i) ? "checked" : ""}> ${d.slice(0, 3)}</label>`).join("")}</div>
+      <div class="two">
+        <label>Plano Corte (R$)<input name="corte" inputmode="decimal" value="${money(c.corte)}"></label>
+        <label>Plano Completo (R$)<input name="completo" inputmode="decimal" value="${money(c.completo)}"></label>
+      </div>
+      <label class="check"><input type="checkbox" name="newOnly" ${c.newOnly ? "checked" : ""}> Mostrar só para cliente novo (quem nunca teve plano nem cortou aqui)</label>
+      <p class="note" style="margin:0">Você sempre pode colocar qualquer cliente nesse plano pela ficha dele, mesmo quem já é cliente. A comissão segue a regra do plano (valor ÷ 4, ou ÷ 5 no mês em que ele vier 5 vezes).</p>
+      <button class="btn block" type="submit">Salvar</button>
+    </form>`;
+  const f = el.querySelector("#pdf");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api("PUT", "/admin/plano-dias", { enabled: f.enabled.checked, newOnly: f.newOnly.checked, corte: f.corte.value, completo: f.completo.value, days: DAYS_TXT.map((_, i) => i).filter((i) => f[`d${i}`].checked) });
+      toast("Salvo."); setTimeout(() => location.reload(), 600);
+    } catch (err) { toast(err.message); }
+  };
+}
+
 // ---------- primeiro acesso ----------
 // Link de indicação: o amigo pede para assinar e vira um pedido para o dono, já com quem indicou.
 async function renderIndicacao(code) {
   let info; try { info = await api("GET", `/indicacao/${encodeURIComponent(code)}`); } catch { info = { ok: false }; }
-  const plans = (CONFIG.plans || []).filter((p) => p.price);
+  const plans = (CONFIG.plans || []).filter((p) => p.price && (!p.promo || p.offered));
   const draw = (err = "", done = false) => {
     $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
       <h1>${info.ok ? (info.firstCutPrice != null ? `🎁 ${esc(info.name)} deu um presente para você` : `${esc(info.name)} te indicou!`) : "Clube da Barbearia do Queiroz"}</h1>
@@ -473,7 +503,7 @@ function renderClient(me) {
       <p class="note">${isCard ? "Como seu plano é no cartão, esse valor é pago à parte, na barbearia." : "Esse valor vai junto no Pix do plano do dia 8."}</p></div>` : "";
     return `<div class="welcome"><span>Bem-vindo à Barbearia do Queiroz</span><h1>Olá, ${esc(u.name.split(" ")[0])}!</h1></div>
       <div class="card"><div class="label">Clube de assinatura</div><h2 style="margin-top:4px">Corte o mês todo por um valor fixo</h2>
-      ${CONFIG.plans.map((p) => `<div class="row"><span>${esc(p.name)}</span><span>${brl(p.price)} / mês</span></div>`).join("")}
+      ${CONFIG.plans.filter((p) => !p.promo || (p.offered && (!p.newOnly || me.isNewClient))).map((p) => `<div class="row"><span>${esc(p.name)}${p.promo ? `<br><small class="muted">vale só ${esc(daysTxt(p.days))}${p.newOnly ? ", para cliente novo" : ""}</small>` : ""}</span><span>${brl(p.price)} / mês</span></div>`).join("")}
       <p class="note">Fale com a barbearia para entrar no clube.</p>
       <a class="btn ghost block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber mais sobre o clube de assinatura.")}">Quero assinar</a></div>`;
     }
@@ -493,6 +523,12 @@ function renderClient(me) {
     <div class="card">
       <div class="plan-head"><div><div class="label">Seu plano</div><h2 style="margin-top:4px">${esc(u.planName)}</h2></div>${chip(s.state)}</div>
       <div class="price">${brl(u.price)} <small>/ mês</small></div>
+      ${(() => { const pp = CONFIG.plans.find((p) => p.id === u.plan); return pp?.promo ? `<p class="note" style="margin:0">Seu plano vale ${esc(daysTxt(pp.days))}. Em outro dia, o corte sai pelo preço avulso.</p>` : ""; })()}
+      ${me.planUsage ? (() => { const pu = me.planUsage;
+        if (pu.per === "mes") return `<div class="row"><span>Cortes deste mês do plano</span><b>${Math.min(pu.used, pu.n)} de ${pu.n} usado${pu.n === 1 ? "" : "s"}</b></div>${pu.used < pu.n && pu.weekUsed ? `<p class="note" style="margin:0">O desta semana já foi usado. O próximo pelo plano é na semana que vem.</p>` : ""}`;
+        if (pu.n > 1) return `<div class="row"><span>Cortes desta semana</span><b>${Math.min(pu.used, pu.n)} de ${pu.n} usados</b></div>`;
+        return `<div class="row"><span>Corte desta semana</span><b>${pu.used ? "já usado" : "disponível ✓"}</b></div>${pu.used ? `<p class="note" style="margin:0">O próximo pelo plano é na semana que vem. Se quiser vir antes, sai pelo preço avulso.</p>` : ""}`;
+      })() : ""}
       <div class="row"><span>Forma de pagamento</span><span>${isCard ? "Cartão (automático)" : "Pix"}</span></div>
       <div class="row"><span>${s.payCycle ? "Vencimento" : "Próximo vencimento"}</span><span>${esc(s.nextDueLabel || "")}</span></div>
       ${me.payerName ? `<p class="note">Seu plano é pago junto com o de ${esc(me.payerName)}.</p>` : isCard && !s.payCycle ? `<p class="note">A mensalidade é cobrada no seu cartão todo dia 8 pela InfinitePay.</p>` : ""}
@@ -596,12 +632,12 @@ const OWNER_MENU = [
   ["Dinheiro", [["resumo", "Resumo do mês (faturamento e meta)"], ["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["logo", "Logo do app"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["planodias", "Plano de dias (cliente novo)"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["logo", "Logo do app"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 // Recepção com painel: só vê o que o dono liberou (Agenda do dia, Dúvidas e Trocar meu código sempre)
 const ALWAYS = ["", "ajuda", "codigo", "tarefas"];
-const canSec = (k) => !ME?.user?.recep ? true : k === "logo" ? false : k === "resumo" ? ME.user.recepPerms?.lucro !== false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
+const canSec = (k) => !ME?.user?.recep ? true : k === "logo" || k === "planodias" ? false : k === "resumo" ? ME.user.recepPerms?.lucro !== false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
 const ownerMenu = () => OWNER_MENU.map(([g, items]) => [g, items.filter(([k]) => canSec(k))]).filter(([, items]) => items.length);
 
 function ownerShell(inner) {
@@ -646,6 +682,7 @@ async function renderOwner(me) {
     if (sec === "ajuda") { await faqPage((x) => x, el); if (canSec("duvidas")) el.insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:12px">Para mudar estas perguntas: <a href="/painel/duvidas" data-go>Ajustes › Dúvidas</a>.</p>`); return; }
     if (sec === "termos") return await DX.ownerTerms(el);
     if (sec === "logo") return await DX.ownerLogo(el, () => location.reload());
+    if (sec === "planodias") return await ownerPlanDays(el);
     if (sec === "pagar") return await DD.ownerPayouts(el);
     if (sec === "vendas") return await DD.ownerSales(el);
     if (sec === "atendimentos") return await DD.ownerVisits(el);
@@ -865,7 +902,7 @@ function clientSheet(c) {
       <details ${c ? "open" : ""} style="display:grid;gap:12px"><summary style="cursor:pointer;font-size:14px;font-weight:600;margin-bottom:10px">${c ? "Plano e pagamento" : "Plano e pagamento (padrão: sem plano)"}</summary>
       <div class="form">
       <div class="two">
-        <label>Plano<select name="plan"><option value="nenhum" ${!c || c.plan === "nenhum" ? "selected" : ""}>Sem plano</option>${CONFIG.plans.map((p) => `<option value="${p.id}" ${c?.plan === p.id ? "selected" : ""}>${esc(p.name.replace("Plano ", ""))} · ${brl(p.price)}</option>`).join("")}</select></label>
+        <label>Plano<select name="plan"><option value="nenhum" ${!c || c.plan === "nenhum" ? "selected" : ""}>Sem plano</option>${CONFIG.plans.map((p) => `<option value="${p.id}" ${c?.plan === p.id ? "selected" : ""}>${esc(p.name.replace("Plano ", ""))} · ${brl(p.price)}${p.promo && !p.offered ? " (desligado)" : ""}</option>`).join("")}</select></label>
         <label>Paga com<select name="method"><option value="pix" ${c?.method === "pix" ? "selected" : ""}>Pix</option><option value="cartao" ${c?.method === "cartao" ? "selected" : ""}>Cartão (recorrente)</option></select></label>
       </div>
       <div class="two">

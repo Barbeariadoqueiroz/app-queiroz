@@ -321,7 +321,11 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
     const ids = selected(); const list = ids.map((id) => info.services.find((s) => s.id === id));
     const dur = list.reduce((a, s) => a + s.dur, 0), price = list.reduce((a, s) => a + s.price, 0);
     const chosen = f.custom.value || st.start;
-    sh.querySelector("#sum").innerHTML = ids.length ? `${list.length > 1 ? `${list.length} serviços · ` : ""}${dur} min${chosen ? ` · ${chosen} às ${toHHMM(toMin(chosen) + dur)}` : ""} · ${f.payment.value === "plano" ? "pelo plano" : U.brl(price)}` : "";
+    const pp = st.client && (U.plans() || []).find((p) => p.id === st.client.plan);
+    const wd = f.date.value ? new Date(f.date.value + "T12:00:00Z").getUTCDay() : null;
+    const dayOff = pp?.days && wd !== null && !pp.days.includes(wd);
+    const warn = dayOff ? `<div class="alert" style="margin:6px 0 0">O plano de ${U.esc(st.client.name.split(" ")[0])} (${U.esc(pp.name.replace("Plano ", ""))}) não vale neste dia. O corte sai como avulso${f.payment.value === "plano" ? ": escolha outra forma de pagamento" : ""}.</div>` : "";
+    sh.querySelector("#sum").innerHTML = warn + (ids.length ? `${list.length > 1 ? `${list.length} serviços · ` : ""}${dur} min${chosen ? ` · ${chosen} às ${toHHMM(toMin(chosen) + dur)}` : ""} · ${f.payment.value === "plano" ? "pelo plano" : U.brl(price)}` : "");
   };
   const loadSlots = async () => {
     const ids = selected(); const box = sh.querySelector("#slots");
@@ -677,7 +681,7 @@ async function ownerServices(el) {
   const cfg = await U.api("GET", "/admin/agenda-settings");
   let list = cfg.services.map((s) => ({ ...s }));
   let media = (await U.api("GET", "/admin/media")).map;
-  const plans = U.plans();
+  const plans = U.plans().filter((p) => !p.promo);
   const draw = () => {
     el.innerHTML = `<h2 class="page-h">Serviços e preços</h2>
       <p class="note" style="margin-top:0">O que você mudar aqui aparece na hora no app do cliente e do barbeiro. Não precisa publicar nada.</p>
