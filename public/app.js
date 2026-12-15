@@ -2,7 +2,7 @@
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=9";
 import { initAgenda } from "/agenda.js?v=27";
 import { initCliente } from "/cliente.js?v=22";
-import { initDonoExtras } from "/dono-extras.js?v=16";
+import { initDonoExtras } from "/dono-extras.js?v=17";
 import { initBarbeiro } from "/barbeiro.js?v=16";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=20";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -11,6 +11,9 @@ import { initHistorico } from "/historico.js?v=2";
 const $app = document.getElementById("app");
 const $sheet = document.getElementById("sheet-root");
 let CONFIG = { whatsapp: "5521964368195", agendaUrl: null, plans: [] };
+// Logo do app: o dono pode trocar (Ajustes › Logo do app). Sem troca, usa a padrão.
+const logoSrc = () => (CONFIG.logo?.v ? `/api/media/logo?v=${CONFIG.logo.v}` : "/img/logo.png");
+const logoCls = () => (CONFIG.logo?.v && CONFIG.logo.mode !== "invert" ? ` class="${CONFIG.logo.mode === "same" ? "noinvert" : "logo-dark"}"` : "");
 
 // ---------- utilidades ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -86,7 +89,7 @@ const chip = (state) => { const [cls, txt] = STATE_CHIP[state] || ["neutral", st
 function topBar(sub) {
   const base = location.pathname.startsWith("/barbeiro") ? "/barbeiro" : location.pathname.startsWith("/app") ? "/app" : "";
   const help = base ? `<a href="${base}/duvidas" data-go class="help-q" aria-label="Dúvidas" title="Dúvidas">?</a>` : "";
-  return `<header class="top"><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${esc(sub)}</span></div>${help}${themeButton()}<button data-act="logout">Sair</button></header>`;
+  return `<header class="top"><img src="${logoSrc()}"${logoCls()} alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${esc(sub)}</span></div>${help}${themeButton()}<button data-act="logout">Sair</button></header>`;
 }
 
 // Dúvidas (perguntas frequentes) do cliente e do barbeiro; o dono edita em Ajustes › Dúvidas
@@ -152,7 +155,7 @@ async function render() {
 function renderLogin(errorMsg = "") {
   $app.innerHTML = `
   <section class="hero">${themeButton()}
-    <img src="/img/logo.png" alt="Barbearia do Queiroz">
+    <img src="${logoSrc()}"${logoCls()} alt="Barbearia do Queiroz">
     <p class="kicker">Seja bem-vindo à</p>
     <h1>Barbearia do Queiroz</h1>
     <p class="sub">Seu plano, seus pagamentos e seus horários na palma da mão.</p>
@@ -237,7 +240,7 @@ async function ownerCards(el) {
 function renderChangePin(me, forced = false, err = "") {
   const n = me.user.role === "dono" ? 6 : 4;
   const back = homeFor(me.user.role);
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <h1>${forced ? `Crie seu novo código de ${n} números` : "Trocar meu código"}</h1>
     <p class="sub">${forced ? "Para mais segurança, o código do dono agora tem 6 números. Digite o código que você usa hoje e crie o novo." : `Digite o código atual e escolha um novo de ${n} números.`} Não mande seu código para ninguém, nem por WhatsApp.</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
@@ -262,7 +265,7 @@ function renderChangePin(me, forced = false, err = "") {
 
 // ---------- esqueci meu código ----------
 function renderForgot(phone = "", err = "") {
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <h1>Esqueci meu código</h1>
     <p class="sub">Informe seu celular. A barbearia recebe o pedido e manda um link novo pelo WhatsApp para você criar outro código.</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
@@ -281,7 +284,7 @@ function renderForgot(phone = "", err = "") {
     try {
       await api("POST", "/forgot", { phone: f.phone.value });
       const msg = `Olá! Esqueci meu código do app da Barbearia do Queiroz. Meu celular é ${f.phone.value}. Pode me mandar um link novo?`;
-      $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+      $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
         <h1>Pedido enviado</h1>
         <p class="sub">Se esse celular tiver cadastro, o pedido já aparece no painel da barbearia. Para ser mais rápido, avise também pelo WhatsApp:</p>
         <div style="width:100%;max-width:360px;display:grid;gap:10px">
@@ -292,7 +295,7 @@ function renderForgot(phone = "", err = "") {
 }
 
 function renderOwnerRecover(phone = "", err = "") {
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <h1>Recuperar acesso do dono</h1>
     <p class="sub">Use um dos códigos de recuperação que você guardou quando criou o acesso. Cada um vale uma vez.</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
@@ -323,7 +326,7 @@ function renderOwnerRecover(phone = "", err = "") {
 }
 
 function showRecoveryCodes(codes, after) {
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <h1>Guarde estes códigos</h1>
     <p class="sub">Se um dia você esquecer o seu código de 4 números, entra com um destes. Cada um vale uma vez. Tire um print ou anote num lugar seguro. Eles não aparecem de novo.</p>
     <div class="help" style="font-family:ui-monospace,Menlo,monospace;font-size:20px;letter-spacing:.08em;display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center">${codes.map((c) => `<span>${esc(c)}</span>`).join("")}</div>
@@ -342,7 +345,7 @@ const BIRTH_FIELD = `<label>Data de nascimento<input name="birth" type="text" in
 
 // ---------- completar cadastro (obrigatório) ----------
 function renderFullName(user, err = "") {
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <p class="kicker">Seja bem-vindo à</p><h1>Barbearia do Queiroz</h1>
     <p class="sub">Oi, ${esc(user.name.split(" ")[0])}! Para liberar o app, precisamos do seu nome completo (nome e sobrenome).</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
@@ -357,7 +360,7 @@ function renderFullName(user, err = "") {
 }
 
 function renderBirth(user, err = "") {
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <p class="kicker">Seja bem-vindo à</p><h1>Barbearia do Queiroz</h1>
     <p class="sub">${esc(user.name.split(" ")[0])}, falta só um dado para liberar o seu acesso ao app.</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}${BIRTH_FIELD}
@@ -377,7 +380,7 @@ async function renderIndicacao(code) {
   let info; try { info = await api("GET", `/indicacao/${encodeURIComponent(code)}`); } catch { info = { ok: false }; }
   const plans = (CONFIG.plans || []).filter((p) => p.price);
   const draw = (err = "", done = false) => {
-    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
       <h1>${info.ok ? (info.firstCutPrice != null ? `🎁 ${esc(info.name)} deu um presente para você` : `${esc(info.name)} te indicou!`) : "Clube da Barbearia do Queiroz"}</h1>
       <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai chamar você no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai chamar você no WhatsApp para fechar seu plano.") : info.firstCutPrice != null ? `<span style="display:block;font-size:26px;font-weight:800;color:var(--head-ink);margin:6px 0">1º corte ${info.firstCutFull ? `de <s style="opacity:.6">${brl(info.firstCutFull)}</s> ` : ""}por ${brl(info.firstCutPrice)}</span>É um desconto: você paga só ${brl(info.firstCutPrice)} no dia do corte. Depois, se quiser cortar toda semana, assine o clube.` : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
       <div style="width:100%;max-width:360px;display:grid;gap:10px">
@@ -405,7 +408,7 @@ async function renderAccess(token) {
   let info;
   try { info = await api("GET", `/access/${encodeURIComponent(token)}`); } catch { info = { valid: false }; }
   if (!info.valid) {
-    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt=""><h1>Link expirado</h1>
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt=""><h1>Link expirado</h1>
       <p class="sub">Este link já foi usado ou passou da validade.</p>
       <div style="width:100%;max-width:360px;display:grid;gap:10px">
         <a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Meu link de acesso ao app expirou, pode me mandar outro?")}">Pedir outro no WhatsApp</a>
@@ -413,7 +416,7 @@ async function renderAccess(token) {
     return;
   }
   const draw = (err = "") => {
-    $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
       <h1>${info.setup ? "Acesso do dono" : `Olá, ${esc(info.name)}!`}</h1>
       <p class="sub">${info.setup ? "Cadastre seu nome, celular e um código." : info.needsBirthDate ? "Crie um código de 4 números e informe sua data de nascimento para liberar o app." : "Crie um código de 4 números para entrar no app."}</p>
       <form id="f" novalidate>
@@ -523,7 +526,7 @@ function renderClient(me) {
 // ---------- volta do pagamento ----------
 async function renderReturn() {
   const q = new URLSearchParams(location.search);
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt=""><h1>Conferindo pagamento…</h1><p class="sub">Só um instante.</p></section>`;
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt=""><h1>Conferindo pagamento…</h1><p class="sub">Só um instante.</p></section>`;
   let paid = false, label = "";
   for (let i = 0; i < 4 && !paid; i++) {
     try {
@@ -534,7 +537,7 @@ async function renderReturn() {
     } catch (e) { if (e.status === 401) return go("/entrar", true); }
     if (!paid) await new Promise((r) => setTimeout(r, 2500));
   }
-  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <h1>${paid ? "Pagamento confirmado" : "Pagamento em análise"}</h1>
     <p class="sub">${paid ? (kind === "appt" ? (rr.status === "cancelado" ? "O pagamento chegou depois do prazo e o horário já tinha sido ocupado. O valor virou crédito no app para você marcar outro." : `Horário garantido: ${esc(rr.date.split("-").reverse().slice(0, 2).join("/"))} às ${esc(rr.start)}. Obrigado!`) : `Mensalidade de ${esc(label)} paga. Obrigado!`) : "Ainda não recebemos a confirmação da InfinitePay. Assim que chegar, o app atualiza sozinho."}</p>
     <div style="width:100%;max-width:360px"><a class="btn block" href="${kind === "appt" ? "/app/horarios" : "/app"}" data-go>Voltar ao app</a></div></section>`;
@@ -582,18 +585,18 @@ const OWNER_MENU = [
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["logo", "Logo do app"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 // Recepção com painel: só vê o que o dono liberou (Agenda do dia, Dúvidas e Trocar meu código sempre)
 const ALWAYS = ["", "ajuda", "codigo", "tarefas"];
-const canSec = (k) => !ME?.user?.recep || ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
+const canSec = (k) => !ME?.user?.recep ? true : k === "logo" ? false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
 const ownerMenu = () => OWNER_MENU.map(([g, items]) => [g, items.filter(([k]) => canSec(k))]).filter(([, items]) => items.length);
 
 function ownerShell(inner) {
   const sec = ownerSection();
   const d = OWNER.data;
-  return `<header class="top"><button class="menu-btn" data-act="menu" aria-label="Abrir menu">☰</button><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${ME?.user?.recep ? `Recepção · ${esc((ME.user.name || "").split(" ")[0])}` : "Painel do dono"}${d ? ` · hoje ${esc(d.today)}` : ""}</span></div>${themeButton()}<button data-act="logout">Sair</button></header>
+  return `<header class="top"><button class="menu-btn" data-act="menu" aria-label="Abrir menu">☰</button><img src="${logoSrc()}"${logoCls()} alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${ME?.user?.recep ? `Recepção · ${esc((ME.user.name || "").split(" ")[0])}` : "Painel do dono"}${d ? ` · hoje ${esc(d.today)}` : ""}</span></div>${themeButton()}<button data-act="logout">Sair</button></header>
   <div class="owner-layout"><nav class="side" id="side" aria-label="Menu do dono"><div class="side-in">
     ${ownerMenu().map(([g, items]) => `<div class="side-g">${esc(g)}</div>${items.map(([k, label]) => `<a href="/painel${k ? "/" + k : ""}" data-go class="${sec === k ? "on" : ""}">${esc(label)}</a>`).join("")}`).join("")}
   </div></nav><div class="side-bg" data-act="menu-close"></div>
@@ -630,6 +633,7 @@ async function renderOwner(me) {
     if (sec === "duvidas") return await DX.ownerFaq(el);
     if (sec === "ajuda") { await faqPage((x) => x, el); if (canSec("duvidas")) el.insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:12px">Para mudar estas perguntas: <a href="/painel/duvidas" data-go>Ajustes › Dúvidas</a>.</p>`); return; }
     if (sec === "termos") return await DX.ownerTerms(el);
+    if (sec === "logo") return await DX.ownerLogo(el, () => location.reload());
     if (sec === "pagar") return await DD.ownerPayouts(el);
     if (sec === "vendas") return await DD.ownerSales(el);
     if (sec === "atendimentos") return await DD.ownerVisits(el);

@@ -171,6 +171,7 @@ textarea { min-height: 140px; }
   --head-bg: #f6f5f2; --head-ink: #0b0b0b; --head-muted: #555555; --head-soft: #3d3d3d; --head-line: #b5b5b5;
   --head-field: #ffffff; --head-field-line: #cfccc5; --head-err-bg: #fbeceb; --head-err-ink: #8c1d16;
   --logo-filter: invert(1);
+  --logo-dark-bg: #111111;
   color-scheme: dark;
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -368,3 +369,5 @@ fieldset.svc small { color: var(--muted); margin-left: auto; }
 .per-d.today { font-weight: 800; text-decoration: underline; }
 .per-d.in { background: var(--chip-off, #ddd); border-radius: 8px; }
 .per-d.edge { background: var(--ink); color: var(--bg); border-radius: 999px; }
+.noinvert { filter: none !important; }
+.logo-dark { filter: none !important; background: var(--logo-dark-bg, transparent); border-radius: 10px; padding: 3px; }

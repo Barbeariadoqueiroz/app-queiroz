@@ -1,6 +1,6 @@
 // Telas do dono: avaliações, pontos e resgates, desafio do mês, termos, e extras da ficha do cliente.
 let U;
-export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerGift, ownerFaq, ownerTerms, clientExtras, ownerMigrate }; }
+export function initDonoExtras(ui) { U = ui; return { ownerRatings, ownerPoints, ownerChallenge, ownerGift, ownerFaq, ownerTerms, clientExtras, ownerMigrate, ownerLogo }; }
 
 const stars = (n) => "★".repeat(n) + "☆".repeat(5 - n);
 const d2 = (iso) => (iso || "").slice(0, 10).split("-").reverse().join("/");
@@ -299,4 +299,63 @@ async function ownerMigrate(el) {
     };
   };
   await draw();
+}
+
+// Logo do app: o dono troca quando quiser (ex.: versão de Natal) e volta para a padrão com um toque.
+const LOGO_MODES = [["dark", "Fundo escuro atrás da logo (bom para logo branca com detalhe colorido, ex.: gorro vermelho)"], ["invert", "Inverter as cores (só para logo toda branca, como a padrão)"], ["same", "Mostrar igual (para logo colorida que aparece bem no fundo claro)"]];
+async function ownerLogo(el, done) {
+  const cfg = await U.api("GET", "/config");
+  const cur = cfg.logo?.v ? `/api/media/logo?v=${cfg.logo.v}` : "/img/logo.png";
+  let data = null, mode = cfg.logo?.mode || "dark";
+  const box = "width:110px;height:116px;object-fit:contain;border-radius:10px;padding:3px";
+  el.innerHTML = `<h2 class="page-h">Logo do app</h2>
+    <p class="note" style="margin-top:0">Aparece no topo e na tela de entrar dos apps do cliente, do barbeiro e no painel. Dá para trocar em datas especiais (ex.: logo com gorro de Natal) e voltar para a padrão depois.</p>
+    <div class="card" style="text-align:center">
+      <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+        <div style="background:#111;padding:14px;border-radius:12px"><img id="pd" src="${cur}" alt="" style="${box}"></div>
+        <div style="background:#f6f5f2;padding:14px;border-radius:12px;border:1px solid var(--line)"><img id="pl" src="${cur}" alt="" style="${box}"></div>
+      </div>
+      <p class="note">À esquerda, o tema escuro. À direita, o tema claro.</p>
+    </div>
+    <div class="card form">
+      <label>Escolher imagem nova <span class="hint">PNG com fundo transparente fica melhor. Quadrada ou em pé.</span><input type="file" id="lf" accept="image/png,image/jpeg,image/webp"></label>
+      <div class="label" style="margin-top:6px">No tema claro</div>
+      ${LOGO_MODES.map(([k, t]) => `<label class="check"><input type="radio" name="lm" value="${k}" ${mode === k ? "checked" : ""}> ${t}</label>`).join("")}
+      <button class="btn block" id="lsave" disabled>Salvar logo</button>
+      ${cfg.logo?.v ? `<button class="btn ghost block" id="lreset" style="margin-top:8px">Voltar para a logo padrão</button>` : ""}
+    </div>
+    <p class="note">O ícone do app já instalado na tela do celular não muda: ele é guardado pelo celular na hora de instalar.</p>`;
+  const pd = el.querySelector("#pd"), pl = el.querySelector("#pl"), save = el.querySelector("#lsave");
+  const paint = () => { pl.style.filter = mode === "invert" ? "invert(1)" : ""; pl.style.background = mode === "dark" ? "#111" : ""; };
+  paint();
+  el.querySelectorAll("[name=lm]").forEach((r) => (r.onchange = () => { mode = r.value; paint(); if (cfg.logo?.v || data) save.disabled = false; }));
+  el.querySelector("#lf").onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("Não deu para abrir essa imagem.")); i.src = URL.createObjectURL(f); });
+      const k = Math.min(1, 512 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      data = c.toDataURL("image/png");
+      if (data.length > 690000) data = c.toDataURL("image/webp", 0.9);
+      pd.src = pl.src = data; save.disabled = false; paint();
+    } catch (err) { U.toast(err.message); }
+  };
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      let payload = data;
+      if (!payload) { // só mudou o jeito de mostrar: reenvia a imagem atual
+        const b = await (await fetch(cur)).blob();
+        payload = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
+      }
+      await U.api("PUT", "/admin/media/logo", { data: payload, mode });
+      U.toast("Logo salva."); done();
+    } catch (err) { U.toast(err.message); save.disabled = false; }
+  };
+  const rs = el.querySelector("#lreset");
+  if (rs) rs.onclick = async () => {
+    if (!rs.dataset.ok) { rs.dataset.ok = 1; rs.textContent = "Toque de novo para voltar à padrão"; return; }
+    try { await U.api("DELETE", "/admin/media/logo"); U.toast("Logo padrão de volta."); done(); } catch (err) { U.toast(err.message); }
+  };
 }
