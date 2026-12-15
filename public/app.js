@@ -873,7 +873,7 @@ function clientSheet(c) {
         <label>1º mês cobrado pelo app<select name="startCycle">${[...new Set([startDefault, ...cycles])].sort().map((cy) => `<option value="${cy}" ${cy === startDefault ? "selected" : ""}>${cycleLabel(cy)} (vence 08)</option>`).join("")}</select></label>
       </div>
       <div class="card" style="margin:0">
-        <label>Cortes do plano<select name="cutsMode"><option value="">Padrão (1 por semana, o 5º do mês é cortesia)</option><option value="x" ${c?.planCuts ? "selected" : ""}>Diferente para este cliente</option></select></label>
+        <label>Cortes do plano<select name="cutsMode"><option value="">Padrão (1 corte por semana)</option><option value="x" ${c?.planCuts ? "selected" : ""}>Diferente para este cliente</option></select></label>
         <div id="cutsx" class="two" ${c?.planCuts ? "" : "hidden"} style="margin-top:8px">
           <label>Quantos cortes<input name="cutsN" type="number" inputmode="numeric" min="1" max="10" value="${c?.planCuts?.n || 2}"></label>
           <label>Por<select name="cutsPer"><option value="mes" ${c?.planCuts?.per !== "semana" ? "selected" : ""}>mês (máx. 1 por semana)</option><option value="semana" ${c?.planCuts?.per === "semana" ? "selected" : ""}>semana</option></select></label>
