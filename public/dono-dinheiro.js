@@ -1,3 +1,5 @@
+import { periodButton, bindPeriod } from "/periodo.js?v=1";
+import { reciboHTML, reciboText, printRecibo, countOf, countTxt } from "/recibo.js?v=1";
 import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.
@@ -18,13 +20,14 @@ async function ownerPayouts(el, pre = {}) {
   const team = await barbersOf();
   if (!team.length) { el.innerHTML = `<h2 class="page-h">Pagar barbeiros</h2><div class="empty">Cadastre os barbeiros em Equipe › Barbeiros e horários.</div>`; return; }
   const t = todayISO();
-  const st = { barber: pre.barber || team[0].id, from: pre.from || addD(t, -((new Date(t).getUTCDay() + 6) % 7)), to: pre.to || t, kinds: pre.kinds || ["avulso", "produto"], prev: null, hist: null, pick: new Set() };
+  const st = { barber: pre.barber || team[0].id, from: pre.from || addD(t, -((new Date(t).getUTCDay() + 6) % 7)), to: pre.to || t, kinds: pre.kinds || ["avulso", "produto"], prev: null, hist: null, pick: new Set(), sel: new Set(), open: null };
   const load = async () => {
     [st.prev, st.hist] = await Promise.all([
       U.api("GET", `/admin/payouts/preview?barber=${st.barber}&from=${st.from}&to=${st.to}&kinds=${st.kinds.join(",")}`).catch((e) => ({ error: e.message })),
       U.api("GET", `/admin/payouts/${st.barber}`),
     ]);
     st.pick = new Set((st.prev.vales || []).map((v) => v.id));
+    st.sel = new Set((st.prev.lines || []).map((l) => l.key));
   };
   const draw = () => {
     const p = st.prev; const b = team.find((x) => x.id === st.barber);
@@ -33,24 +36,25 @@ async function ownerPayouts(el, pre = {}) {
       <p class="note" style="margin-top:0">Escolha o barbeiro e o período que quiser. Não precisa ser sábado nem dia 8. Os vales entram como desconto.</p>
       <div class="card"><div class="form">
         <label>Barbeiro<select id="pb">${team.map((x) => `<option value="${x.id}" ${x.id === st.barber ? "selected" : ""}>${U.esc(x.name)}</option>`).join("")}</select></label>
-        <div class="two"><label>De<input type="date" id="pf" value="${st.from}"></label><label>Até<input type="date" id="pt" value="${st.to}"></label></div>
+        <label>Período${periodButton(st.from, st.to, "per")}</label>
         <div class="toolbar" style="margin:0">${Object.entries(KIND).map(([k, n]) => `<label class="check"><input type="checkbox" data-k="${k}" ${st.kinds.includes(k) ? "checked" : ""}> ${n}</label>`).join("")}</div>
-        <div class="toolbar" style="margin:0"><button class="btn small ghost" data-q="semana">Esta semana</button><button class="btn small ghost" data-q="mes">Mês do plano</button></div>
       </div></div>
       ${p.error ? `<div class="alert red">${U.esc(p.error)}</div>` : `
       ${p.overlap.length ? `<div class="alert"><b>Parte desse período já foi paga.</b>${p.overlap.map((o) => `<div style="font-size:14px">${d2(o.from)} a ${d2(o.to)} · ${o.kinds.map((k) => KIND[k]).join(", ")} · ${U.brl(o.total)} (pago em ${d2(o.paidAt)})</div>`).join("")}
         <div style="font-size:14px;margin-top:6px">${p.alreadyPaid?.n ? `${p.alreadyPaid.n} ${p.alreadyPaid.n === 1 ? "item já pago não entra" : "itens já pagos não entram"} de novo (${U.brl(p.alreadyPaid.amount)}). ` : ""}Abaixo aparece só o que ainda não foi pago. Pagou errado? Use "Desfazer pagamento" em Já pagos.</div></div>` : ""}
       <div class="card">
         <div class="label">${U.esc(b?.name || "")} · ${d2(st.from)} a ${d2(st.to)}</div>
-        ${p.lines.length ? p.lines.map((l) => `<div class="row"><span>${d2(l.date)} ${l.start || ""} · ${KIND[l.kind]} · ${U.esc(l.client || "")} · ${U.esc(l.what)}</span><b>${U.brl(l.amount)}</b></div>`).join("") : `<p class="note">Nada nesse período.</p>`}
-        <div class="row total"><span>Comissão</span><b>${U.brl(p.totals.chosen)}</b></div>
+        ${p.lines.length ? `<div class="hint">${countTxt(countOf({ lines: p.lines }))}. Marque o que vai pagar agora: o que ficar desmarcado continua em aberto.</div>
+        <div class="toolbar" style="margin:6px 0"><button type="button" class="btn small ghost" data-sel="all">Marcar tudo</button>${p.lines.some((l) => l.kind === "plano") ? `<button type="button" class="btn small ghost" data-sel="plano">Só plano</button>` : ""}${p.lines.some((l) => l.kind === "avulso") ? `<button type="button" class="btn small ghost" data-sel="avulso">Só avulso</button>` : ""}${p.lines.some((l) => l.kind === "produto") ? `<button type="button" class="btn small ghost" data-sel="produto">Só produtos</button>` : ""}<button type="button" class="btn small ghost" data-sel="none">Desmarcar</button></div>
+        ${p.lines.map((l) => `<label class="check row" style="justify-content:flex-start"><input type="checkbox" data-l="${U.esc(l.key)}" ${st.sel.has(l.key) ? "checked" : ""}> <span style="flex:1;color:var(--ink)">${d2(l.date)} ${l.start || ""} · ${KIND[l.kind]} · ${U.esc(l.client || "")} · ${U.esc(l.what)}</span><b>${U.brl(l.amount)}</b></label>`).join("")}` : `<p class="note">Nada nesse período.</p>`}
+        <div class="row total"><span>Comissão marcada <small id="seln"></small></span><b id="selv"></b></div>
         ${p.vales.length ? `<div class="hint" style="margin-top:10px">Vales em aberto (marque os que vai descontar):</div>${p.vales.map((v) => `<label class="check row" style="justify-content:flex-start"><input type="checkbox" data-v="${v.id}" ${st.pick.has(v.id) ? "checked" : ""}> <span style="flex:1;color:var(--ink)">Vale de ${d2(v.date)}${v.note ? ` · ${U.esc(v.note)}` : ""}</span><b>− ${U.brl(v.amount)}</b></label>`).join("")}` : ""}
         <div class="form" style="margin-top:12px">
           <div class="two"><label>Bônus (opcional)<input id="bon" inputmode="decimal" placeholder="0,00"></label><label>Motivo do bônus<input id="bonn" maxlength="120" placeholder="Ex.: meta batida"></label></div>
           ${p.goal && p.goal.reached ? `<div class="hint">Meta: ${p.goal.done} atendimentos. Bônus de meta sugerido: ${U.brl(p.goal.reached.bonus)}${p.goal.qualityOk === false ? " (nota abaixo do mínimo: bônus não sai)" : ""}.</div>` : ""}
           <div class="two"><label>Forma<select id="pm"><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option></select></label><label>Data do pagamento<input type="date" id="pd" value="${todayISO()}"></label></div>
         </div>
-        <div class="row total"><span>Total a pagar</span><b id="tot">${U.brl(p.totals.chosen - valeSum)}</b></div>
+        <div class="row total"><span>Total a pagar</span><b id="tot"></b></div>
         <button class="btn" id="pay" ${p.lines.length || valeSum ? "" : "disabled"}>Registrar pagamento</button>
       </div>`}
       <div class="card"><div class="label">Dar vale (adiantamento)</div><div class="form" style="margin-top:8px">
@@ -60,7 +64,10 @@ async function ownerPayouts(el, pre = {}) {
       <h3 style="margin:20px 0 8px">Já pagos</h3>
       <div class="stack">${st.hist.payouts.map((x) => `<div class="card" style="margin:0"><div class="plan-head"><div><b>${U.brl(x.total)}</b> · ${x.method === "dinheiro" ? "Dinheiro" : "Pix"} em ${d2(x.paidAt)}</div></div>
         <div class="note" style="margin-top:4px">${d2(x.from)} a ${d2(x.to)} · ${x.kinds.map((k) => KIND[k]).join(", ")} · comissão ${U.brl(x.subtotal)}${x.bonus ? ` + bônus ${U.brl(x.bonus)}` : ""}${x.valeSum ? ` − vales ${U.brl(x.valeSum)}` : ""}</div>
-        <button type="button" class="btn small ghost" data-undopay="${x.id}" style="margin-top:8px">Desfazer pagamento</button></div>`).join("") || `<div class="empty">Nenhum pagamento registrado.</div>`}</div>
+        <div class="note" style="margin-top:2px"><b>${countTxt(countOf(x))}</b></div>
+        ${st.open === x.id ? `<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">${reciboHTML(x)}
+          <div class="toolbar" style="margin:8px 0 0">${b?.phone ? `<a class="btn small" target="_blank" rel="noopener" href="${U.wa(b.phone, reciboText(x))}">Enviar ao barbeiro (WhatsApp)</a>` : ""}<button type="button" class="btn small ghost" data-copy="${x.id}">Copiar recibo</button><button type="button" class="btn small ghost" data-print="${x.id}">Imprimir / PDF</button></div></div>` : ""}
+        <div class="toolbar" style="margin:8px 0 0"><button type="button" class="btn small ghost" data-rec="${x.id}">${st.open === x.id ? "Fechar recibo" : "Ver recibo"}</button><button type="button" class="btn small ghost" data-undopay="${x.id}">Desfazer pagamento</button></div></div>`).join("") || `<div class="empty">Nenhum pagamento registrado.</div>`}</div>
       ${st.hist.vales.length ? `<h3 style="margin:20px 0 8px">Vales</h3><div class="list">${st.hist.vales.map((v) => `<div class="row" style="padding:10px 14px"><span>${d2(v.date)} · ${U.esc(v.note || "Vale")} ${v.discounted ? `<span class="chip ok mini">descontado</span>` : `<span class="chip warn mini">em aberto</span>`}</span><span><b>${U.brl(v.amount)}</b> ${v.discounted ? "" : `<button class="btn small ghost" data-del="${v.id}">Apagar</button>`}</span></div>`).join("")}</div>` : ""}`;
 
     const reload = async () => { el.querySelector("#pay")?.setAttribute("disabled", ""); await load(); draw(); };
@@ -70,22 +77,34 @@ async function ownerPayouts(el, pre = {}) {
       try { await U.api("POST", "/admin/payouts/cancel", { barberId: st.barber, id: b.dataset.undopay }); U.toast("Pagamento desfeito. Os valores voltaram a ficar em aberto."); await reload(); } catch (e) { U.toast(e.message); b.disabled = false; }
     }));
     el.querySelector("#pb").onchange = (e) => { st.barber = e.target.value; reload(); };
-    el.querySelector("#pf").onchange = (e) => { st.from = e.target.value; reload(); };
-    el.querySelector("#pt").onchange = (e) => { st.to = e.target.value; reload(); };
-    el.querySelectorAll("[data-k]").forEach((c) => (c.onchange = () => { st.kinds = [...el.querySelectorAll("[data-k]:checked")].map((x) => x.dataset.k); if (!st.kinds.length) { st.kinds = ["avulso"]; } reload(); }));
-    el.querySelectorAll("[data-q]").forEach((q) => (q.onclick = () => {
-      const tt = todayISO();
-      if (q.dataset.q === "semana") { st.from = addD(tt, -((new Date(tt).getUTCDay() + 6) % 7)); st.to = tt; }
-      else { const [y, m, d] = tt.split("-").map(Number); const s = d >= 8 ? `${y}-${String(m).padStart(2, "0")}-08` : iso(new Date(Date.UTC(y, m - 2, 8))); st.from = s; st.to = tt; }
-      reload();
+    bindPeriod(el, "per", () => st, (f, t2) => { st.from = f; st.to = t2; reload(); });
+    el.querySelectorAll("[data-rec]").forEach((b) => (b.onclick = () => { st.open = st.open === b.dataset.rec ? null : b.dataset.rec; draw(); }));
+    el.querySelectorAll("[data-print]").forEach((b) => (b.onclick = () => { if (!printRecibo(st.hist.payouts.find((y) => y.id === b.dataset.print))) U.toast("O navegador bloqueou a janela do recibo."); }));
+    el.querySelectorAll("[data-copy]").forEach((b) => (b.onclick = async () => { const x = st.hist.payouts.find((y) => y.id === b.dataset.copy); try { await navigator.clipboard.writeText(reciboText(x)); U.toast("Recibo copiado."); } catch { U.toast("Não deu para copiar neste aparelho."); } }));
+    const recalc = () => {
+      if (!st.prev || st.prev.error) return;
+      const ls = (st.prev.lines || []).filter((l) => st.sel.has(l.key));
+      const vs = (st.prev.vales || []).filter((v) => st.pick.has(v.id)).reduce((a, v) => a + v.amount, 0);
+      const sub = ls.reduce((a, l) => a + l.amount, 0); const bon = cents(el.querySelector("#bon")?.value) || 0;
+      const n = el.querySelector("#seln"); if (n) n.textContent = `(${ls.length} de ${st.prev.lines.length})`;
+      const sv = el.querySelector("#selv"); if (sv) sv.textContent = U.brl(sub);
+      const tt = el.querySelector("#tot"); if (tt) tt.textContent = U.brl(sub + bon - vs);
+      const pb = el.querySelector("#pay"); if (pb) pb.disabled = !(ls.length || vs || bon);
+    };
+    el.querySelectorAll("[data-l]").forEach((c) => (c.onchange = () => { c.checked ? st.sel.add(c.dataset.l) : st.sel.delete(c.dataset.l); recalc(); }));
+    el.querySelectorAll("[data-sel]").forEach((b) => (b.onclick = () => {
+      const k = b.dataset.sel; st.sel = new Set((st.prev.lines || []).filter((l) => k === "all" || l.kind === k).map((l) => l.key));
+      el.querySelectorAll("[data-l]").forEach((c) => (c.checked = st.sel.has(c.dataset.l))); recalc();
     }));
-    el.querySelectorAll("[data-v]").forEach((c) => (c.onchange = () => { c.checked ? st.pick.add(c.dataset.v) : st.pick.delete(c.dataset.v); const vs = (st.prev.vales || []).filter((v) => st.pick.has(v.id)).reduce((a, v) => a + v.amount, 0); const bon = cents(el.querySelector("#bon").value) || 0; el.querySelector("#tot").textContent = U.brl(st.prev.totals.chosen + bon - vs); }));
-    el.querySelector("#bon")?.addEventListener("input", () => { const vs = (st.prev.vales || []).filter((v) => st.pick.has(v.id)).reduce((a, v) => a + v.amount, 0); el.querySelector("#tot").textContent = U.brl(st.prev.totals.chosen + (cents(el.querySelector("#bon").value) || 0) - vs); });
+    recalc();
+    el.querySelectorAll("[data-k]").forEach((c) => (c.onchange = () => { st.kinds = [...el.querySelectorAll("[data-k]:checked")].map((x) => x.dataset.k); if (!st.kinds.length) { st.kinds = ["avulso"]; } reload(); }));
+    el.querySelectorAll("[data-v]").forEach((c) => (c.onchange = () => { c.checked ? st.pick.add(c.dataset.v) : st.pick.delete(c.dataset.v); recalc(); }));
+    el.querySelector("#bon")?.addEventListener("input", recalc);
     const pay = el.querySelector("#pay");
     if (pay) pay.onclick = async () => {
       if (pay.dataset.c !== "1") { pay.dataset.c = "1"; pay.textContent = `Confirmar: paguei ${el.querySelector("#tot").textContent}`; return; }
       try {
-        await U.api("POST", "/admin/payouts", { barberId: st.barber, from: st.from, to: st.to, kinds: st.kinds, bonus: cents(el.querySelector("#bon").value) || 0, bonusNote: el.querySelector("#bonn").value, valeIds: [...st.pick], method: el.querySelector("#pm").value, paidAt: el.querySelector("#pd").value });
+        await U.api("POST", "/admin/payouts", { barberId: st.barber, from: st.from, to: st.to, kinds: st.kinds, keys: [...st.sel], bonus: cents(el.querySelector("#bon").value) || 0, bonusNote: el.querySelector("#bonn").value, valeIds: [...st.pick], method: el.querySelector("#pm").value, paidAt: el.querySelector("#pd").value });
         U.toast("Pagamento registrado. O barbeiro já vê em Meus recebimentos."); await reload();
       } catch (e) { U.toast(e.message); pay.dataset.c = ""; pay.textContent = "Registrar pagamento"; }
     };
@@ -305,8 +324,8 @@ async function ownerSales(el) {
     const stockOf = (id) => r.products.find((p) => p.id === id)?.stock;
     el.innerHTML = `<h2 class="page-h">Vendas e estoque</h2>
       <p class="note" style="margin-top:0">Balanço da geladeira e dos produtos: o que entrou de dinheiro, o que custou, a comissão e o que sobrou para a casa. "Compras de estoque" conta quando você aumenta o estoque em Ajustes › Produtos e estoque (pelo custo da nota).</p>
-      <div class="chips-pick" style="margin-bottom:8px">${Object.entries(presets).map(([k, v]) => `<button class="chip ${st.p === k ? "" : "off"}" data-p="${k}">${v[0]}</button>`).join("")}<button class="chip ${st.p === "livre" ? "" : "off"}" data-p="livre">Escolher datas</button></div>
-      ${st.p === "livre" ? `<div class="card"><div class="form"><div class="two"><label>De<input type="date" id="sf" value="${st.from}"></label><label>Até<input type="date" id="st" value="${st.to}"></label></div></div></div>` : ""}
+      <div class="chips-pick" style="margin-bottom:8px">${Object.entries(presets).map(([k, v]) => `<button class="chip ${st.p === k ? "" : "off"}" data-p="${k}">${v[0]}</button>`).join("")}<button class="chip ${st.p === "livre" ? "" : "off"}" data-pick>Escolher datas</button></div>
+      <div style="margin-bottom:10px">${periodButton(st.from, st.to, "per")}</div>
       <div class="chips-pick" style="margin-bottom:12px">${[["tudo", "Tudo"], ["bebida", "Geladeira (todas as bebidas)"], ...cats.filter((c) => r.products.some((p) => p.cat === c.id)).map((c) => [c.id, c.name])].filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i).map(([k, v]) => `<button class="chip ${st.kind === k ? "" : "off"}" data-k="${k}">${v}</button>`).join("")}</div>
       <div class="tiles">${tile(U.brl(tot), "Faturamento (vendido)")}${tile(U.brl(cost), "Custo do que saiu")}${tile(U.brl(comm), "Comissão da equipe")}${tile(U.brl(lucro), "Lucro da casa", lucro < 0 ? "red" : "")}
         ${tile(U.brl(buy), "Compras de estoque (saída de dinheiro)")}${tile(U.brl(fiado), "Junto com o plano (a receber)", fiado ? "red" : "")}</div>
@@ -329,8 +348,8 @@ async function ownerSales(el) {
       b.disabled = true;
       try { await U.api("POST", `/admin/sales/${b.dataset.undo}/cancel`); U.toast("Venda desfeita. O estoque voltou."); load(); } catch (e) { U.toast(e.message); b.disabled = false; }
     }));
-    const sf = el.querySelector("#sf"), sto = el.querySelector("#st");
-    if (sf) { sf.onchange = () => { st.from = sf.value; load(); }; sto.onchange = () => { st.to = sto.value; load(); }; }
+    bindPeriod(el, "per", () => st, (f, t2) => { st.p = "livre"; st.from = f; st.to = t2; load(); });
+    el.querySelector("[data-pick]")?.addEventListener("click", () => el.querySelector("#per").click());
   };
   await load();
 }
@@ -351,8 +370,8 @@ async function ownerVisits(el) {
     const cell = (x) => `${x.n}${x.v ? ` <small>· ${U.brl(x.v)}</small>` : ""}`;
     el.innerHTML = `<h2 class="page-h">Atendimentos</h2>
       <p class="note" style="margin-top:0">Só atendimentos finalizados. Sem cadastro = marcado só com o nome, sem ficha.</p>
-      <div class="chips-pick" style="margin-bottom:8px">${Object.entries(presets).map(([k, v]) => `<button class="chip ${st.p === k ? "" : "off"}" data-p="${k}">${v[0]}</button>`).join("")}<button class="chip ${st.p === "livre" ? "" : "off"}" data-p="livre">Escolher datas</button></div>
-      ${st.p === "livre" ? `<div class="card"><div class="form"><div class="two"><label>De<input type="date" id="vf" value="${st.from}"></label><label>Até<input type="date" id="vt" value="${st.to}"></label></div></div></div>` : ""}
+      <div class="chips-pick" style="margin-bottom:8px">${Object.entries(presets).map(([k, v]) => `<button class="chip ${st.p === k ? "" : "off"}" data-p="${k}">${v[0]}</button>`).join("")}<button class="chip ${st.p === "livre" ? "" : "off"}" data-pick>Escolher datas</button></div>
+      <div style="margin-bottom:10px">${periodButton(st.from, st.to, "per")}</div>
       <div class="tiles"><div class="tile" style="cursor:default"><b>${all}</b><span>Atendimentos</span></div>
         <div class="tile" style="cursor:default"><b>${r.tot.plano.n}</b><span>Assinantes (${pc(r.tot.plano.n)}%)</span></div>
         <div class="tile" style="cursor:default"><b>${r.tot.cadastrado.n}</b><span>Avulsos cadastrados (${pc(r.tot.cadastrado.n)}%) · ${U.brl(r.tot.cadastrado.v)}</span></div>
@@ -363,8 +382,8 @@ async function ownerVisits(el) {
         ${r.walkins.map((w) => `<div class="row"><span>${U.esc(w.name)} <small>· última vez ${d2(w.last)}</small></span><span>${w.n}× ${w.v ? `<small>${U.brl(w.v)}</small>` : ""}</span></div>`).join("") || `<p class="note">Ninguém sem cadastro nesse período.</p>`}
         ${r.walkins.some((w) => w.n >= 2) ? `<p class="note" style="margin:6px 0 0">Quem voltou 2 vezes ou mais é um bom candidato a cadastrar (e a virar assinante).</p>` : ""}</div>`;
     el.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { st.p = b.dataset.p; if (presets[st.p]) { st.from = presets[st.p][1]; st.to = presets[st.p][2]; } load(); }));
-    const vf = el.querySelector("#vf"), vt = el.querySelector("#vt");
-    if (vf) { vf.onchange = () => { st.from = vf.value; load(); }; vt.onchange = () => { st.to = vt.value; load(); }; }
+    bindPeriod(el, "per", () => st, (f, t2) => { st.p = "livre"; st.from = f; st.to = t2; load(); });
+    el.querySelector("[data-pick]")?.addEventListener("click", () => el.querySelector("#per").click());
   };
   await load();
 }

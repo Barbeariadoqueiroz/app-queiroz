@@ -1,3 +1,5 @@
+import { periodButton, bindPeriod } from "/periodo.js?v=1";
+import { reciboHTML, countOf, countTxt } from "/recibo.js?v=1";
 import { thumb, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // App do barbeiro: vender bebida/produto e comissão (com metas e recebimentos).
 let U;
@@ -132,8 +134,24 @@ async function commissionPage(el, me, opts = {}) {
       <ul class="history">${cm.lines.slice().reverse().map((l) => `<li><div><b>${U.esc(l.client || "")}</b><small>${d2(l.date)}${l.start ? ` ${l.start}` : ""} · ${KIND[l.kind]} · ${U.esc(l.what)}</small></div><b>${U.brl(l.amount)}</b></li>`).join("") || "<li>Nada ainda.</li>"}</ul></details>`}
     <a class="btn ghost block" href="${opts.barber ? `#` : "/barbeiro/ganhos"}" ${opts.barber ? `id="tabbtn"` : "data-go"} style="margin:12px 0">💵 ${opts.barber ? "Ver tabela do que ele ganha" : "Quanto eu ganho por serviço e produto"}</a>
     <div class="section-title"><h3>${opts.barber ? "Recebimentos" : "Meus recebimentos"}</h3></div>
-    <div class="card">${pay.payouts.length ? `<ul class="history">${pay.payouts.map((p) => `<li><div><b>${U.brl(p.total)}</b><small>Pago em ${d2(p.paidAt)} · ${PAY[p.method] || p.method} · período ${d2(p.from)} a ${d2(p.to)}${p.bonus ? ` · bônus ${U.brl(p.bonus)}` : ""}${p.valeSum ? ` · vales −${U.brl(p.valeSum)}` : ""}</small></div></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum pagamento registrado ainda.</p>`}
-      ${pay.vales.filter((v) => !v.discounted).length ? `<div class="alert" style="margin:10px 0 0">Vales a descontar no próximo acerto: ${pay.vales.filter((v) => !v.discounted).map((v) => `${U.brl(v.amount)} (${d2(v.date)})`).join(", ")}</div>` : ""}</div>`;
+    <div id="recs"></div>
+    ${pay.vales.filter((v) => !v.discounted).length ? `<div class="alert" style="margin:10px 0 0">Vales a descontar no próximo acerto: ${pay.vales.filter((v) => !v.discounted).map((v) => `${U.brl(v.amount)} (${d2(v.date)})`).join(", ")}</div>` : ""}`;
+  // Meus recebimentos: filtro por data do pagamento e recibo de cada acerto.
+  const rs = { from: null, to: null, open: null };
+  const drawRecs = () => {
+    const box = el.querySelector("#recs"); if (!box) return;
+    const list = pay.payouts.filter((p) => (!rs.from || p.paidAt >= rs.from) && (!rs.to || p.paidAt <= rs.to));
+    const tot = list.reduce((a, p) => a + p.total, 0);
+    box.innerHTML = `<div class="card">${pay.payouts.length ? `<div class="toolbar" style="margin:0 0 8px">${rs.from ? periodButton(rs.from, rs.to, "rper") : `<button type="button" class="btn ghost block per-btn" id="rper">📅 Todos os pagamentos <span style="opacity:.6">▾</span></button>`}${rs.from ? `<button type="button" class="btn small ghost" id="rall">Ver todos</button>` : ""}</div>
+      ${rs.from ? `<div class="row total"><span>${list.length} ${list.length === 1 ? "pagamento" : "pagamentos"} no período</span><b>${U.brl(tot)}</b></div>` : ""}
+      <ul class="history">${list.map((p) => `<li style="display:block"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${U.brl(p.total)}</b><small>Pago em ${d2(p.paidAt)} · ${PAY[p.method] || p.method} · período ${d2(p.from)} a ${d2(p.to)}${p.bonus ? ` · bônus ${U.brl(p.bonus)}` : ""}${p.valeSum ? ` · vales −${U.brl(p.valeSum)}` : ""}<br>${countTxt(countOf(p))}</small></div>
+        <button type="button" class="btn small ghost" data-rec="${p.id}" style="align-self:center">${rs.open === p.id ? "Fechar" : "Recibo"}</button></div>
+        ${rs.open === p.id ? `<div style="margin-top:8px;border-top:1px solid var(--line);padding-top:8px">${reciboHTML(p)}</div>` : ""}</li>`).join("") || `<li>Nenhum pagamento nesse período.</li>`}</ul>` : `<p class="note" style="margin:0">Nenhum pagamento registrado ainda.</p>`}</div>`;
+    bindPeriod(box, "rper", () => ({ from: rs.from || pay.payouts[pay.payouts.length - 1]?.paidAt, to: rs.to || pay.payouts[0]?.paidAt }), (f, t) => { rs.from = f; rs.to = t; drawRecs(); });
+    box.querySelector("#rall")?.addEventListener("click", () => { rs.from = rs.to = null; drawRecs(); });
+    box.querySelectorAll("[data-rec]").forEach((x) => (x.onclick = () => { rs.open = rs.open === x.dataset.rec ? null : x.dataset.rec; drawRecs(); }));
+  };
+  drawRecs();
   const tb = el.querySelector("#tabbtn");
   if (tb) tb.onclick = (e) => { e.preventDefault(); const sh = U.openSheet("Quanto ele ganha", `<div id="tbx"></div>`); earnTable(sh.querySelector("#tbx"), { barber: opts.barber }); };
 }

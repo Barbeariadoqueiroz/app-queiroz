@@ -3,8 +3,8 @@ import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as me
 import { initAgenda } from "/agenda.js?v=26";
 import { initCliente } from "/cliente.js?v=21";
 import { initDonoExtras } from "/dono-extras.js?v=15";
-import { initBarbeiro } from "/barbeiro.js?v=13";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
+import { initBarbeiro } from "/barbeiro.js?v=14";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=18";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
 
@@ -118,7 +118,7 @@ const AG = initAgenda({
 
 const CL_UI = { faqPage: (sh) => faqPage(sh), api, esc, brl, toast, wa, go: (...a) => go(...a), shopWhatsapp: () => CONFIG.whatsapp, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet(), topBar: (s) => topBar(s), $app };
 const CL = initCliente(CL_UI);
-const DD = initDonoDinheiro({ api, esc, brl, toast, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet() });
+const DD = initDonoDinheiro({ api, esc, brl, toast, wa, openSheet: (...a) => openSheet(...a), closeSheet: () => closeSheet() });
 const DA = initDonoAvisos({ api, esc, brl, toast, wa });
 const DX = initDonoExtras({ api, esc, brl, toast, wa, chip: (s) => chip(s), plans: () => CONFIG.plans, openClient: async (id) => { await loadOwner(); const c = OWNER.data.clients.find((x) => x.id === id); if (c) clientSheet(c); } });
 
