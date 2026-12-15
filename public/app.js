@@ -1,8 +1,8 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=9";
 import { initAgenda } from "/agenda.js?v=27";
-import { initCliente } from "/cliente.js?v=22";
-import { initDonoExtras } from "/dono-extras.js?v=17";
+import { initCliente } from "/cliente.js?v=23";
+import { initDonoExtras } from "/dono-extras.js?v=18";
 import { initBarbeiro } from "/barbeiro.js?v=16";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=21";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -693,7 +693,7 @@ function ownerAlerts() {
   const rr = d.resetRequests || [], nt = d.notices || [], rf = d.refunds || [];
   bindOwnerAlerts();
   const bToday = (d.birthdays || []).filter((x) => x.inDays === 0);
-  const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>A receber junto com o plano: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} possível${d.duplicates.length === 1 ? "" : "is"} cadastro${d.duplicates.length === 1 ? "" : "s"} repetido${d.duplicates.length === 1 ? "" : "s"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
+  const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>A receber junto com o plano: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} ${d.duplicates.length === 1 ? "possível cliente duplicado" : "possíveis clientes duplicados"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
   const ld = OWNER.leads || [];
   const cc = OWNER.cards;
   const cardTask = cc && cc.clients.length ? (cc.done

@@ -341,7 +341,7 @@ async function renderIndique(me, shell) {
     </section>` : ""}
     ${ch.enabled ? `<section class="card ch-card"><div class="label">${U.esc(ch.title)}</div>
       <p style="margin:6px 0">${U.esc(ch.rules)}</p>
-      <div class="ch-count">Faltam <b>${ch.daysLeft}</b> dia${ch.daysLeft === 1 ? "" : "s"} · ${ch.myPos ? `você está em <b>${ch.myPos}º</b> com ${ch.myCount} indicação${ch.myCount === 1 ? "" : "ões"}` : "você ainda não indicou ninguém este mês"}</div>
+      <div class="ch-count">Faltam <b>${ch.daysLeft}</b> dia${ch.daysLeft === 1 ? "" : "s"} · ${ch.myPos ? `você está em <b>${ch.myPos}º</b> com ${ch.myCount} ${ch.myCount === 1 ? "indicação" : "indicações"}` : "você ainda não indicou ninguém este mês"}</div>
       <ol class="rank">${ch.ranking.length ? ch.ranking.map((r) => `<li class="${r.me ? "me" : ""}"><span>${r.pos}º ${U.esc(r.name)}${r.me ? " (você)" : ""}</span><b>${r.n}</b></li>`).join("") : `<li>Ninguém pontuou ainda. Seja o primeiro!</li>`}</ol>
       <div class="legal" style="margin:10px 0">${U.esc(ch.prizes)}</div>
       <label class="check" style="margin-top:10px"><input type="checkbox" id="anon" ${ch.anon ? "checked" : ""}> Aparecer como "Anônimo" no ranking</label>

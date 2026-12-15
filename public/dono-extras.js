@@ -9,7 +9,7 @@ async function ownerRatings(el) {
   const r = await U.api("GET", "/admin/ratings");
   el.innerHTML = `<h2 class="page-h">Avaliações</h2>
     <p class="note" style="margin-top:0">Só você vê. O barbeiro nunca vê a nota.</p>
-    <div class="tiles">${r.barbers.map((b) => `<div class="tile" style="cursor:default"><b>${b.avg.toFixed(1).replace(".", ",")}</b><span>${U.esc(b.name)} · ${b.n} avaliação${b.n === 1 ? "" : "ões"}</span></div>`).join("") || `<div class="empty">Nenhuma avaliação ainda.</div>`}</div>
+    <div class="tiles">${r.barbers.map((b) => `<div class="tile" style="cursor:default"><b>${b.avg.toFixed(1).replace(".", ",")}</b><span>${U.esc(b.name)} · ${b.n} ${b.n === 1 ? "avaliação" : "avaliações"}</span></div>`).join("") || `<div class="empty">Nenhuma avaliação ainda.</div>`}</div>
     <div class="stack">${r.ratings.map((x) => `<div class="card rating ${x.stars <= 2 ? "low" : ""} ${x.seen ? "" : "unseen"}">
       <div class="plan-head"><div><b class="st">${stars(x.stars)}</b><div class="note" style="margin:2px 0 0">${U.esc(x.clientName)} · ${U.esc(x.barberName)} · ${U.esc(x.serviceNames)} · ${d2(x.date)}</div></div>
         ${x.stars <= 2 && !x.seen ? `<button class="btn small" data-seen="${U.esc(x.key)}">Vi</button>` : ""}</div>
