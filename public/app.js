@@ -3,8 +3,8 @@ import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as me
 import { initAgenda } from "/agenda.js?v=26";
 import { initCliente } from "/cliente.js?v=21";
 import { initDonoExtras } from "/dono-extras.js?v=15";
-import { initBarbeiro } from "/barbeiro.js?v=15";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=19";
+import { initBarbeiro } from "/barbeiro.js?v=16";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=20";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
 

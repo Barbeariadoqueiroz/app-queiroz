@@ -1,5 +1,5 @@
 import { periodButton, bindPeriod } from "/periodo.js?v=1";
-import { reciboHTML, countOf, countTxt } from "/recibo.js?v=2";
+import { reciboHTML, countOf, countTxt } from "/recibo.js?v=3";
 import { thumb, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // App do barbeiro: vender bebida/produto e comissão (com metas e recebimentos).
 let U;

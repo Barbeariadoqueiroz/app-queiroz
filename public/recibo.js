@@ -54,7 +54,7 @@ export function reciboHTML(p) {
   const td = "padding:5px 3px;font-size:12px;border-bottom:1px solid var(--line, #ddd);vertical-align:top";
   const r2 = (a, b, bold = false) => `<tr><td style="${td};text-align:right;color:var(--muted, #555)">${bold ? `<b style="color:var(--ink, #000)">${a}</b>` : a}</td><td style="${td};text-align:right;white-space:nowrap">${bold ? `<b>${b}</b>` : b}</td></tr>`;
   return `<div class="recibo" style="font-size:13px;max-width:100%;overflow-x:auto;background:#fff;color:#111;--ink:#111;--muted:#555;--line:#ddd;border-radius:10px;padding:12px 8px">
-    <div style="text-align:center;margin-bottom:10px"><img src="/img/logo-recibo.png" alt="Barbearia do Queiroz" style="width:130px;height:auto;display:block;margin:0 auto 4px"><b style="font-size:15px;letter-spacing:.5px">RECIBO DE COMISSÃO</b></div>
+    <div style="display:flex;align-items:center;gap:8px;border-bottom:1px solid #ddd;padding-bottom:8px;margin-bottom:10px"><img src="/img/logo-recibo.png" alt="" style="width:30px;height:auto"><div style="line-height:1.2"><b style="font-size:14px">Barbearia do Queiroz</b><br><small style="color:#555">Recibo de comissão</small></div></div>
     <div>Barbeiro: <b>${esc(p.barberName || "")}</b></div>
     <div>Período: ${d3(p.from)} a ${d3(p.to)} · Pago em ${d3(p.paidAt)} (${PAYN[p.method] || p.method})</div>
     ${p.lines ? groups(p).map((g) => `<div style="font-weight:600;margin:12px 0 2px">${g.title}</div>
