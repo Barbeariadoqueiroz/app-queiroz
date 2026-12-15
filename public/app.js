@@ -764,6 +764,7 @@ function drawOwner() {
     </div>
     <div class="toolbar" style="font-size:14px;color:var(--muted)">
       Filtro: <button class="chip ${OWNER.filter === "todos" ? "" : "off"}" data-filter="todos">Todos os clientes (${s.clientes})</button>
+      <button class="chip ${OWNER.filter === "assinantes" ? "" : "off"}" data-filter="assinantes">Com plano (${s.assinantes})</button>
       <button class="chip ${OWNER.filter === "sem_plano" ? "" : "off"}" data-filter="sem_plano">Sem plano (${s.sem_plano})</button>
       <button class="chip ${OWNER.filter === "pix" ? "" : "off"}" data-filter="pix">Pix (${s.pix})</button>
       <button class="chip ${OWNER.filter === "cartao" ? "" : "off"}" data-filter="cartao">Cartão (${s.cartao})</button>
