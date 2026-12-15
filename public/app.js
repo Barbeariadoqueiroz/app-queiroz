@@ -987,7 +987,13 @@ function importSheet() {
   const show = (r, dry) => {
     const upd = r.results.filter((x) => x.ok && x.updated).length;
     const ok = r.results.filter((x) => x.ok && !x.updated).length, bad = r.results.filter((x) => !x.ok && !dupe(x)), dup = r.results.filter((x) => !x.ok && dupe(x));
-    out.innerHTML = `<div class="alert ${bad.length ? "red" : "green"}">${dry ? `${ok} prontos para importar` : `${ok} importados`}${upd ? `, ${upd} já cadastrados ${dry ? "vão ter" : "tiveram"} o plano atualizado` : ""}${dup.length ? `, ${dup.length} ignorados (celular já cadastrado)` : ""}${bad.length ? `, ${bad.length} com problema` : ""}.</div>
+    const parts = [];
+    if (ok) parts.push(dry ? `<b>${ok}</b> novos vão ser cadastrados` : `<b>${ok}</b> novos cadastrados`);
+    if (upd) parts.push(dry ? `<b>${upd}</b> já cadastrados vão receber o plano e a forma de pagamento desta lista` : `<b>${upd}</b> já cadastrados receberam o plano e a forma de pagamento`);
+    if (dup.length) parts.push(`<b>${dup.length}</b> já estavam cadastrados e ficaram como estão`);
+    if (bad.length) parts.push(`<b>${bad.length}</b> com problema (veja abaixo)`);
+    const head = !ok && !upd && !bad.length && dup.length ? `Está tudo certo: todos já estavam cadastrados, nada a mudar.` : dry ? "Conferido:" : "Pronto:";
+    out.innerHTML = `<div class="alert ${bad.length ? "red" : "green"}">${head}<br>${parts.join("<br>")}</div>
       ${bad.length ? `<ul class="results">${bad.map((x) => `<li class="bad">Linha ${x.line} (${esc(x.name || "?")}): ${esc(x.error)}</li>`).join("")}</ul>` : ""}
       ${dup.length ? `<details><summary class="note">Ver os ignorados</summary><ul class="results">${dup.map((x) => `<li>Linha ${x.line}: ${esc(x.name || "?")}</li>`).join("")}</ul></details>` : ""}`;
   };
