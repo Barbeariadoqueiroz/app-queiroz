@@ -561,20 +561,31 @@ async function ownerDash(box) {
   const draw = () => {
     const m = (v) => (v === undefined ? "" : hide ? "R$ •••" : U.brl(v));
     const label = st.from === st.to ? (st.from === t ? "Hoje" : d2(st.from)) : `${d2(st.from).slice(0, 5)} a ${d2(st.to).slice(0, 5)}`;
-    const tile = (n, l, v, go) => `<a class="tile" href="${go}" data-go style="text-decoration:none;color:inherit"><b>${n}</b><span>${l}</span>${r.money ? `<small class="note" style="margin:2px 0 0;display:block">${m(v)}</small>` : ""}</a>`;
+    const tile = (n, l, v, go) => `<a class="tile" href="${go}" data-go style="text-decoration:none;color:inherit"><b>${n}</b><span>${l}</span>${r.money && v !== undefined ? `<small class="note" style="margin:2px 0 0;display:block">${m(v)}</small>` : ""}</a>`;
+    const row = (l, v, strong = false) => `<div class="row" style="padding:6px 0"><span>${l}</span>${strong ? `<b>${v}</b>` : `<span>${v}</span>`}</div>`;
     box.innerHTML = `<div class="card" style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
         <div><div class="label">Resumo · ${U.esc(label)}</div>
-        ${r.money ? `<div style="font-family:var(--serif);font-size:34px;font-weight:700;line-height:1.1;margin:4px 0">${m(r.total)}</div><p class="note" style="margin:0">entrou no período: avulsos, extras, produtos e mensalidades pagas</p>` : ""}</div>
+        ${r.money ? `<div style="font-family:var(--serif);font-size:34px;font-weight:700;line-height:1.1;margin:4px 0">${m(r.total)}</div><p class="note" style="margin:0">faturamento total do período</p>` : ""}</div>
         ${r.money ? `<button class="btn small ghost" id="dEye">${hide ? "👁" : "🙈"}</button>` : ""}</div>
       <div class="toolbar" style="margin:10px 0">${[["Hoje", t, t], ...shortcuts(t).slice(0, 3)].map(([l, f, tt]) => `<button class="chip ${st.from === f && st.to === tt ? "" : "off"}" data-pf="${f}" data-pt="${tt}">${l}</button>`).join("")}</div>
       ${periodButton(st.from, st.to, "dPer")}
+      ${r.money ? `<div style="margin-top:10px">
+        ${row(`Plano <small class="muted">(${r.mensalidades.n} mensalidade${r.mensalidades.n === 1 ? "" : "s"} paga${r.mensalidades.n === 1 ? "" : "s"})</small>`, m(r.mensalidades.v))}
+        ${row(`Avulso <small class="muted">(${r.avulso.n})</small>`, m(r.avulso.v))}
+        ${row(`Extras <small class="muted">(${r.extras.n})</small>`, m(r.extras.v))}
+        ${row(`Produtos <small class="muted">(${r.produtos.n})</small>`, m(r.produtos.v))}
+        ${row(`Geladeira <small class="muted">(${r.geladeira.n})</small>`, m(r.geladeira.v))}
+        ${row("<b>Total</b>", m(r.total), true)}
+        ${r.sobra !== undefined ? `${row("Comissões da equipe", r.comissoes ? `− ${m(r.comissoes)}` : m(0))}
+        ${row("<b>Sobra depois das comissões</b>", m(r.sobra), true)}` : ""}
+      </div>` : ""}
       <div class="tiles" style="margin:12px 0 0">
         ${tile(r.plano.n, "cortes do plano feitos", undefined, "/painel/atendimentos")}
-        ${tile(r.avulso.n, "avulsos feitos", r.avulso.v, "/painel/atendimentos")}
-        ${tile(r.extras.n, "serviços extras", r.extras.v, "/painel/atendimentos")}
-        ${tile(r.produtos.n, "produtos vendidos", r.produtos.v, "/painel/vendas")}
-        ${tile(r.mensalidades.n, "mensalidades pagas", r.mensalidades.v, "/painel/clientes")}
+        ${tile(r.avulso.n, "avulsos feitos", undefined, "/painel/atendimentos")}
+        ${tile(r.extras.n, "serviços extras", undefined, "/painel/atendimentos")}
+        ${tile(r.produtos.n + r.geladeira.n, "produtos e bebidas", undefined, "/painel/vendas")}
+        ${tile(r.mensalidades.n, "mensalidades pagas", undefined, "/painel/clientes")}
         ${tile(r.marcados, "ainda marcados", undefined, "#agenda")}
       </div>
       ${r.faltas ? `<p class="note" style="margin:8px 0 0">${r.faltas} falta${r.faltas === 1 ? "" : "s"} no período.</p>` : ""}
