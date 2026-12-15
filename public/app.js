@@ -761,6 +761,7 @@ function drawOwner() {
       <button class="btn small" data-act="new">+ Novo cliente</button>
       <button class="btn small ghost" data-act="import">Importar lista</button>
       <button class="btn small ghost" data-act="messages">Mensagens</button>
+      <button class="btn small ghost" data-act="copylist">Copiar esta lista</button>
     </div>
     <div class="toolbar" style="font-size:14px;color:var(--muted)">
       Filtro: <button class="chip ${OWNER.filter === "todos" ? "" : "off"}" data-filter="todos">Todos os clientes (${s.clientes})</button>
@@ -799,6 +800,11 @@ function drawOwner() {
   $app.querySelector("[data-act=new]").onclick = () => clientSheet(null);
   $app.querySelector("[data-act=import]").onclick = importSheet;
   $app.querySelector("[data-act=messages]").onclick = messagesSheet;
+  $app.querySelector("[data-act=copylist]").onclick = async () => {
+    const txt = list.map((c) => [c.name, c.phoneLabel || "sem celular", c.plan === "nenhum" ? "Sem plano" : (CONFIG.plans.find((p) => p.id === c.plan)?.name || c.plan).replace("Plano ", ""), c.plan === "nenhum" ? "" : c.method === "cartao" ? "Cartão" : "Pix", c.plan !== "nenhum" ? brl(c.price) : ""].filter(Boolean).join("; ")).join("\n");
+    try { await navigator.clipboard.writeText(txt); toast(`${list.length} copiados. Cole no WhatsApp ou aqui na conversa.`); }
+    catch { const ta = document.createElement("textarea"); ta.value = txt; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); toast(`${list.length} copiados.`); }
+  };
   bindNewRecovery($app);
   $app.querySelectorAll("[data-stop]").forEach((a) => a.addEventListener("click", (e) => e.stopPropagation()));
   $app.querySelectorAll(".item[data-id]").forEach((el) => {
