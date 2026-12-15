@@ -1,7 +1,7 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
-import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=26";
-import { initCliente } from "/cliente.js?v=21";
+import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=9";
+import { initAgenda } from "/agenda.js?v=27";
+import { initCliente } from "/cliente.js?v=22";
 import { initDonoExtras } from "/dono-extras.js?v=16";
 import { initBarbeiro } from "/barbeiro.js?v=16";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=20";
@@ -264,7 +264,7 @@ function renderChangePin(me, forced = false, err = "") {
 function renderForgot(phone = "", err = "") {
   $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
     <h1>Esqueci meu código</h1>
-    <p class="sub">Informe seu celular. A barbearia recebe o pedido e te manda um link novo pelo WhatsApp para você criar outro código.</p>
+    <p class="sub">Informe seu celular. A barbearia recebe o pedido e manda um link novo pelo WhatsApp para você criar outro código.</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
       <label>Celular com DDD<input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" value="${esc(phone)}" required></label>
       <button class="btn block" type="submit">Pedir código novo</button>
@@ -378,8 +378,8 @@ async function renderIndicacao(code) {
   const plans = (CONFIG.plans || []).filter((p) => p.price);
   const draw = (err = "", done = false) => {
     $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
-      <h1>${info.ok ? (info.firstCutPrice != null ? `🎁 ${esc(info.name)} te deu um presente` : `${esc(info.name)} te indicou!`) : "Clube da Barbearia do Queiroz"}</h1>
-      <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai te chamar no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai te chamar no WhatsApp para fechar seu plano.") : info.firstCutPrice != null ? `<span style="display:block;font-size:26px;font-weight:800;color:var(--head-ink);margin:6px 0">1º corte ${info.firstCutFull ? `de <s style="opacity:.6">${brl(info.firstCutFull)}</s> ` : ""}por ${brl(info.firstCutPrice)}</span>É um desconto: você paga só ${brl(info.firstCutPrice)} no dia do corte. Depois, se quiser cortar toda semana, assine o clube.` : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
+      <h1>${info.ok ? (info.firstCutPrice != null ? `🎁 ${esc(info.name)} deu um presente para você` : `${esc(info.name)} te indicou!`) : "Clube da Barbearia do Queiroz"}</h1>
+      <p class="sub">${done ? (done === "corte" ? "Pronto! A barbearia vai chamar você no WhatsApp para marcar seu horário." : "Pronto! A barbearia vai chamar você no WhatsApp para fechar seu plano.") : info.firstCutPrice != null ? `<span style="display:block;font-size:26px;font-weight:800;color:var(--head-ink);margin:6px 0">1º corte ${info.firstCutFull ? `de <s style="opacity:.6">${brl(info.firstCutFull)}</s> ` : ""}por ${brl(info.firstCutPrice)}</span>É um desconto: você paga só ${brl(info.firstCutPrice)} no dia do corte. Depois, se quiser cortar toda semana, assine o clube.` : "Assine o clube e corte toda semana pagando um valor fixo por mês."}</p>
       <div style="width:100%;max-width:360px;display:grid;gap:10px">
       ${done ? `<a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, done === "corte" ? `Olá! Quero marcar um corte. Fui indicado pelo código ${code}.` : `Olá! Quero assinar o clube. Fui indicado pelo código ${code}.`)}">Falar agora no WhatsApp</a>`
         : `        ${info.ok ? `<form id="lf" style="text-align:left">
@@ -388,7 +388,7 @@ async function renderIndicacao(code) {
           ${err ? `<div class="err">${esc(err)}</div>` : ""}
           <button class="btn block" type="submit" data-k="corte">${info.firstCutPrice != null ? `Quero meu presente: 1º corte por ${brl(info.firstCutPrice)}` : "Quero marcar um corte"}</button>
           <button class="btn block" type="submit" data-k="plano" style="background:transparent;color:var(--head-ink)">Quero assinar o plano</button>
-          <p style="margin:0;font-size:13px;color:var(--head-muted);text-align:center">A barbearia te chama no WhatsApp para confirmar. Nada é cobrado agora.</p></form>` + `${plans.length ? `<div class="help" style="display:grid;gap:6px"><div style="font-size:13px">Planos do clube (corte toda semana)</div>${plans.map((p) => `<div style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><b>${brl(p.price)}/mês</b></div>`).join("")}</div>` : ""}`
+          <p style="margin:0;font-size:13px;color:var(--head-muted);text-align:center">A barbearia chama você no WhatsApp para confirmar. Nada é cobrado agora.</p></form>` + `${plans.length ? `<div class="help" style="display:grid;gap:6px"><div style="font-size:13px">Planos do clube (corte toda semana)</div>${plans.map((p) => `<div style="display:flex;justify-content:space-between"><span>${esc(p.name)}</span><b>${brl(p.price)}/mês</b></div>`).join("")}</div>` : ""}`
         : `<div class="help">Este link de indicação não vale mais. Chame a barbearia no WhatsApp.</div><a class="btn block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber do clube.")}">Chamar no WhatsApp</a>`}`}
       </div></section>`;
     const f = $app.querySelector("#lf"); if (!f) return;
@@ -828,7 +828,7 @@ function clientSheet(c) {
         ${c.phone ? "" : `<div class="alert">Cadastrado sem celular. Para essa pessoa usar o app, coloque o celular abaixo.</div>`}
         <button class="btn block" data-act="access" ${c.phone ? "" : "hidden"}>${c.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>
         ${c.phone && ["a_vencer", "vence_hoje", "atrasado", "pausado"].includes(c.status.state) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(c.phone, reminderText(c))}">Mandar lembrete de pagamento</a>` : ""}
-        ${c.plan && c.plan !== "nenhum" ? (c.planEndsAfter ? `<div class="alert"><b>Plano cancelado</b>${c.planCancel?.self ? " pelo cliente" : c.planCancel?.byName ? ` por ${esc(c.planCancel.byName.split(" ")[0])}` : ""}: vale até <b>${esc(c.planEndsLabel)}</b> e no dia 8 vira avulso sozinho.${c.method === "cartao" ? " Lembre de cancelar a assinatura no InfinitePay." : ""}
+        ${c.plan && c.plan !== "nenhum" ? (c.planEndsAfter ? `<div class="alert"><b>Plano cancelado</b>${c.planCancel?.self ? " pelo cliente" : c.planCancel?.byName ? ` por ${esc(c.planCancel.byName.split(" ")[0])}` : ""}: vale até <b>${esc(c.planEndsLabel)}</b> e no dia 8 vira avulso sozinho.${c.method === "cartao" ? " Lembre-se de cancelar a assinatura na InfinitePay." : ""}
             <div style="margin-top:8px"><button type="button" class="btn small ghost" data-act="planundo">Desfazer cancelamento</button></div></div>`
           : `<button type="button" class="btn ghost block" data-act="planend">Cancelar plano no fim do mês</button>`) : ""}
       </div>` : ""}
@@ -905,7 +905,7 @@ function clientSheet(c) {
   const pe = sh.querySelector("[data-act=planend]"), pu = sh.querySelector("[data-act=planundo]");
   const planEnd = async (b, undo) => {
     if (!undo && b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toque de novo: o plano vale até o dia 7 e depois vira avulso"; return; }
-    try { await api("POST", `/admin/clients/${c.id}/plan-end`, { undo }); toast(undo ? "Cancelamento desfeito." : `Plano cancelado no fim do mês.${c.method === "cartao" ? " Cancele também no InfinitePay." : ""}`); await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); } catch (e) { toast(e.message); }
+    try { await api("POST", `/admin/clients/${c.id}/plan-end`, { undo }); toast(undo ? "Cancelamento desfeito." : `Plano cancelado no fim do mês.${c.method === "cartao" ? " Cancele também na InfinitePay." : ""}`); await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); } catch (e) { toast(e.message); }
   };
   if (pe) pe.onclick = () => planEnd(pe, false);
   if (pu) pu.onclick = () => planEnd(pu, true);

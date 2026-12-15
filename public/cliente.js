@@ -40,7 +40,7 @@ async function renderClientApp(me, tab, drawHome) {
       <p style="margin:0;color:var(--muted)">${U.esc(next.serviceNames)} com ${U.esc(next.barberName)}${next.dependentId ? ` · para ${U.esc(next.clientName)}` : ""}</p>
       ${next.status === "aguardando_pagamento" ? `<div class="alert red" style="margin:10px 0 0">Falta pagar para garantir o horário.</div>` : ""}
       <a class="btn ghost small" href="/app/horarios" data-go style="margin-top:10px">Ver ou mudar</a></div>`
-    : `<a class="btn block" href="/app/agendar" data-go style="margin-bottom:14px">Agendar horário</a>`;
+    : `${mine?.openFrom ? `<div class="alert">A agenda pelo app abre no dia <b>${mine.openFrom.split("-").reverse().join("/")}</b>. Você já pode marcar a partir dessa data.</div>` : ""}<a class="btn block" href="/app/agendar" data-go style="margin-bottom:14px">Agendar horário</a>`;
   U.$app.innerHTML = shell(`<div id="ratehere"></div>${drawHome()}${ex?.points ? `<a class="pts-chip" href="/app/mais" data-go>⭐ ${ex.points.total.toLocaleString("pt-BR")} pontos${ex.points.soon ? ` · ${ex.points.soon} vencem em breve` : ""}</a>` : ""}${mine?.credit ? `<div class="alert green">Você tem ${U.brl(mine.credit)} de crédito para usar no próximo agendamento.</div>` : ""}<div id="nextslot">${nextHtml}</div><div id="pushhere"></div>`);
   pushCard(document.getElementById("pushhere"), U, { compact: true });
   setTimeout(() => pushPrompt(U, me.askPushDays ?? 1, me.askPushText, me.pushBonus || 0), 800);
@@ -67,7 +67,8 @@ async function renderBook(me, shell) {
     BOOK = { replaces, dependentId: old?.dependentId || "", services: old ? [...old.services] : [], barberId: old?.barberId || "any", date: old && old.date >= info.today ? old.date : null, start: null, slots: null, quote: null, useCredit: true, payment: null, troco: "", prods: {}, prodPlan: false };
   }
   const days = [];
-  for (let i = 0; i <= Math.min(info.bookAheadDays, 21); i++) days.push(addDays(info.today, i));
+  const day0 = info.openFrom || info.today;
+  for (let i = 0; i <= Math.min(info.bookAheadDays, 21); i++) days.push(addDays(day0, i));
   // 1º corte de cliente novo: aparece primeiro, em destaque
   const fcut = mine.firstCut;
   const main = info.services.filter((s) => !s.extra).sort((a, b) => (fcut && b.id === fcut.svc ? 1 : 0) - (fcut && a.id === fcut.svc ? 1 : 0)), extras = info.services.filter((s) => s.extra);
@@ -236,7 +237,7 @@ function cancelSheet(a, r, after) {
     <p class="note" style="margin-top:0">${U.esc(r.cancelText)}</p>
     ${a.inTime && paidAdv ? `<div class="step-h">Você pagou ${U.brl(a.paidAmount)}. O que prefere?</div><div class="pay-opts">
       <label class="pay-opt on"><input type="radio" name="rf" value="credito" checked><span><b>Crédito no app</b><small>Fica guardado e é usado no próximo agendamento.</small></span></label>
-      ${r.allowRefund ? `<label class="pay-opt"><input type="radio" name="rf" value="devolucao"><span><b>Dinheiro de volta</b><small>A barbearia devolve pela InfinitePay e te avisa.</small></span></label>` : ""}</div>` : ""}
+      ${r.allowRefund ? `<label class="pay-opt"><input type="radio" name="rf" value="devolucao"><span><b>Dinheiro de volta</b><small>A barbearia devolve pela InfinitePay e avisa você.</small></span></label>` : ""}</div>` : ""}
     <div class="stack" style="margin-top:14px"><button class="btn danger block" id="yes">Sim, cancelar</button><button class="btn ghost block" data-close2>Não, manter o horário</button></div>`);
   sh.querySelectorAll("[name=rf]").forEach((x) => (x.onchange = () => sh.querySelectorAll(".pay-opt").forEach((l) => l.classList.toggle("on", l.contains(sh.querySelector("[name=rf]:checked"))))));
   sh.querySelector("[data-close2]").onclick = U.closeSheet;
@@ -325,7 +326,7 @@ async function renderIndique(me, shell) {
   const premio = ch.refDiscount ? (ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`) : "pontos";
   const fill = (t) => String(t || "").replace(/\{preco\}/g, fc ? U.brl(fc.price) : "preço especial").replace(/\{preco_cheio\}/g, fc ? U.brl(fc.full) : "").replace(/\{desconto\}/g, fc ? `${fc.pct}%` : "desconto")
     .replace(/\{premio\}/g, premio).replace(/\{link\}/g, link).replace(/\{codigo\}/g, ch.code).replace(/\{nome\}/g, (me.user?.name || "").split(" ")[0]);
-  const share = fill(ch.shareText || "Vem pro clube da Barbearia do Queiroz! {link} (código {codigo})");
+  const share = fill(ch.shareText || "Venha para o clube da Barbearia do Queiroz! {link} (código {codigo})");
   const ref = pts?.enabled && pts.rules?.referral ? pts.rules.referral : 0;
   U.$app.innerHTML = shell(`<h2 style="margin:4px 0 12px">Indique e ganhe 🎁</h2>
     ${fc && ch.giftText ? `<section class="card"><p style="margin:0;font-size:17px"><b>${U.esc(fill(ch.giftText))}</b></p></section>` : ""}
@@ -334,7 +335,7 @@ async function renderIndique(me, shell) {
       <p class="note" style="margin:6px 0 10px">Mande o link pelo WhatsApp: seu amigo pede o plano ou um corte por ele e já fica ligado a você. Ou ele fala o código na barbearia. Vale quando ele pagar o 1º mês.${ref ? ` Você ganha <b>${ref} pontos</b> por amigo que assinar${pts.rules.referralAvulso ? ` e <b>${pts.rules.referralAvulso}</b> se ele só vier cortar` : ""}.` : ""}</p>
       <a class="btn block" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(share)}">${fc ? `🎁 Presentear um amigo` : "Compartilhar no WhatsApp"}</a></section>
     ${ch.refDiscount && ch.isPlan ? `<section class="card"><div class="label">Indicou, fechou, ganhou</div>
-      <p style="margin:6px 0">Cada amigo que pagar o 1º mês te dá <b>${ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`} de desconto</b> na sua próxima mensalidade. Indicou 3, ganha 3 vezes.</p>
+      <p style="margin:6px 0">Cada amigo que pagar o 1º mês dá a você <b>${ch.refDiscount.amount ? U.brl(ch.refDiscount.amount) : `${ch.refDiscount.value}%`} de desconto</b> na sua próxima mensalidade. Indicou 3, ganha 3 vezes.</p>
       ${ch.planCredit ? `<div class="alert green" style="margin:8px 0">Você tem <b>${U.brl(ch.planCredit)}</b> de desconto para usar. ${ch.isCard ? "Como seu plano é no cartão, a barbearia dá esse desconto para você." : "Ele sai sozinho no próximo Pix do plano."}</div>` : ""}
       ${ch.creditItems.length ? `<ul class="history">${ch.creditItems.map((x) => `<li><span>${U.esc(x.why)} <small>${U.esc(x.date.slice(8) + "/" + x.date.slice(5, 7))}</small></span><b>${U.brl(x.amount)}</b></li>`).join("")}</ul>` : ""}
     </section>` : ""}
@@ -353,7 +354,7 @@ async function renderIndique(me, shell) {
 export async function renderMore(me, shell) {
   const [pts, ch] = await Promise.all([U.api("GET", "/extras/points"), U.api("GET", "/extras/challenge").catch(() => null)]);
   const deps = me.dependents || [];
-  const share = ch ? `Vem pro clube da Barbearia do Queiroz! Use meu código ${ch.code} quando for assinar.` : "";
+  const share = ch ? `Venha para o clube da Barbearia do Queiroz! Use meu código ${ch.code} quando for assinar.` : "";
   U.$app.innerHTML = shell(`<div id="pushmore"></div>
     ${pts.enabled ? `<section class="card pts-card"><div class="label">Meus Pontos</div>
       <div class="pts-big">${pts.balance.toLocaleString("pt-BR")} <small>pontos</small></div>
@@ -418,7 +419,7 @@ async function googleInvite(box) {
     if (!l.googleAfter5 || !l.google) return;
     localStorage.setItem("google-convite", String(Date.now()));
     box.insertAdjacentHTML("beforeend", `<div class="card" style="margin-top:10px"><div class="label">Ajuda a gente?</div>
-      <p style="margin:6px 0 10px">Que bom que você gostou! Leva 1 minutinho: deixa essas 5 estrelas também no Google. Isso ajuda muito a barbearia.</p>
+      <p style="margin:6px 0 10px">Que bom que você gostou! Leva 1 minutinho: deixe essas 5 estrelas também no Google. Isso ajuda muito a barbearia.</p>
       <a class="btn block" href="${U.esc(l.google)}" target="_blank" rel="noopener">Avaliar no Google</a></div>`);
   } catch { /* sem convite */ }
 }

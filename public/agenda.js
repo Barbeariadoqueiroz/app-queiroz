@@ -735,6 +735,7 @@ async function ownerShop(el) {
     <h3 style="margin:18px 0 8px">Regras da agenda</h3>
     <div class="card form" id="rules">
       <label>Horários aparecem de quanto em quanto tempo<select name="slotMin">${[10, 15, 20, 30, 45, 60].map((n) => `<option value="${n}" ${cfg.slotMin === n ? "selected" : ""}>${n} minutos</option>`).join("")}</select></label>
+      <label>App abre para o cliente agendar a partir de <span class="hint">vazio = já aberto. Antes dessa data o cliente só marca horários a partir dela, e o app não manda avisos automáticos.</span><input name="openFrom" type="date" value="${U.esc(cfg.openFrom || "")}"></label>
       <label>Cliente pode marcar com até quantos dias de antecedência<input name="bookAheadDays" type="number" min="1" max="120" value="${cfg.bookAheadDays}"></label>
       <label>Cancelar ou remarcar é livre até quantas horas antes<input name="cancelHours" type="number" min="0" max="48" value="${cfg.cancelHours}"></label>
       <label class="check"><input type="checkbox" name="barberEditsHours" ${cfg.barberEditsHours ? "checked" : ""}> Barbeiro pode ajustar o próprio horário (você recebe aviso)</label>
@@ -759,7 +760,7 @@ async function ownerShop(el) {
     const q = (n) => rules.querySelector(`[name=${n}]`);
     try {
       const pq = (n) => el.querySelector(`#pay [name=${n}]`);
-      await U.api("PUT", "/admin/agenda-settings", { shop: readHours(shop), slotMin: q("slotMin").value, bookAheadDays: q("bookAheadDays").value, cancelHours: q("cancelHours").value, barberEditsHours: q("barberEditsHours").checked,
+      await U.api("PUT", "/admin/agenda-settings", { shop: readHours(shop), slotMin: q("slotMin").value, bookAheadDays: q("bookAheadDays").value, openFrom: q("openFrom").value, cancelHours: q("cancelHours").value, barberEditsHours: q("barberEditsHours").checked,
         noShowSpendsWeek: q("noShowSpendsWeek").checked, firstCut: { on: q("fcOn").checked, price: Math.round((Number(String(q("fcPrice").value).replace(/\./g, "").replace(",", ".")) || 0) * 100) }, payOptions: { pix: pq("pix").checked, cartao: pq("cartao").checked, dinheiro: pq("dinheiro").checked }, holdMinutes: pq("holdMinutes").value, allowRefund: pq("allowRefund").checked, cancelText: pq("cancelText").value });
       U.toast("Salvo.");
     } catch (e) { U.toast(e.message); }

@@ -149,3 +149,18 @@ test("remarcar leva o pagamento e respeita o prazo", async () => {
   c.hoje = "2026-12-11"; c.agora = "15:00";
   assert.equal((await c("POST", "/agenda/my/book", { date: "2026-12-12", start: "10:00", services: ["corte"], replaces: `2026-12-11/${r.data.upcoming[0].id}` })).status, 400, "fora do prazo de 2h");
 });
+
+test("app abre em data: antes dela o cliente só marca a partir da abertura", async () => {
+  const { dono, mk } = await setup();
+  assert.equal((await dono("PUT", "/admin/agenda-settings", { openFrom: "2026-12-20" })).status, 200);
+  const c = await mk("Ana Lima", "21955554444", "nenhum");
+  let r = await c("GET", "/agenda/info");
+  assert.equal(r.data.openFrom, "2026-12-20");
+  assert.equal((await c("GET", "/agenda/my")).data.openFrom, "2026-12-20");
+  r = await c("POST", "/agenda/my/book", { date: "2026-12-10", start: "09:00", services: ["corte"], payment: "dinheiro" });
+  assert.equal(r.status, 400); assert.match(r.data.error, /abre no dia 20\/12\/2026/);
+  r = await c("POST", "/agenda/my/book", { date: "2026-12-21", start: "09:00", services: ["corte"], payment: "dinheiro" });
+  assert.equal(r.status, 201);
+  c.hoje = "2026-12-20";
+  assert.equal((await c("GET", "/agenda/info")).data.openFrom, "");
+});
