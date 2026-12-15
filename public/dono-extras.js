@@ -269,10 +269,18 @@ async function ownerMigrate(el) {
       ${r.preview ? `<p class="note" style="margin-top:0">Você está na <b>prévia</b>. Quando o app novo subir, o oficial vai trazer daqui os cadastros, os pontos e o histórico de cortes (atendimentos, fotos, anotações e observações) dos clientes marcados como <b>Levar</b>. Desmarque os clientes de teste (ex.: Jorge): eles ficam só aqui.</p>`
         : `<p class="note" style="margin-top:0">Traz da fase de teste (prévia) os cadastros e os pontos de quem foi marcado como "Levar". O cliente é achado pelo celular; quem não existe aqui é cadastrado. Os pontos entram como um lançamento só, "Pontos da fase de teste do app". O histórico de cortes vem junto (atendimentos sem valores, anotações, observações e fotos de quem autorizou). Cada cliente só é trazido uma vez.</p>`}
       <div class="tiles"><div class="tile" style="cursor:default"><b>${keep.length}</b><span>Vão ser levados</span></div><div class="tile" style="cursor:default"><b>${total.toLocaleString("pt-BR")}</b><span>Pontos (${withPts.length} com saldo)</span></div><div class="tile" style="cursor:default"><b>${r.clients.length - keep.length}</b><span>De teste (ficam)</span></div></div>
-      ${!r.preview && keep.some((c) => !c.done) ? `<button class="btn block" id="go">Trazer agora</button>` : ""}
+      ${r.preview ? "" : `<div class="card"><div class="label">1º passo: configurações e equipe</div><p class="note" style="margin:4px 0 8px">Traz da prévia os serviços, preços e durações, horários, produtos e categorias, custos, comissão e metas, mensagens, termos, dúvidas, pontos, presente e as fotos. Também traz os barbeiros e a recepção (sem código: mande o link de acesso para cada um em Equipe).</p><button class="btn block ghost" id="cfg">Trazer configurações e equipe</button></div>`}
+      ${!r.preview && keep.some((c) => !c.done) ? `<div class="label" style="margin:12px 0 6px">2º passo: clientes</div><button class="btn block" id="go">Trazer agora</button>` : ""}
       <div class="list">${r.clients.map((c) => `<div class="row" style="padding:10px 14px;align-items:center"><span><b>${U.esc(c.name)}</b><br><small>${c.phone ? `•••• ${c.phone.slice(-4)}` : "sem celular (não dá para levar)"} · ${c.points.toLocaleString("pt-BR")} pontos${c.done ? " · ✓ já trazido" : ""}</small></span>
         ${r.preview ? `<label class="check" style="margin:0"><input type="checkbox" data-m="${c.id}" ${c.skip ? "" : "checked"}> Levar</label>` : `<small>${c.skip ? "teste" : c.done ? "" : "vai"}</small>`}</div>`).join("") || `<div class="empty">Nenhum cliente na fase de teste.</div>`}</div>`;
     el.querySelectorAll("[data-m]").forEach((x) => (x.onchange = async () => { try { await U.api("POST", "/admin/migrar/marcar", { id: x.dataset.m, levar: x.checked }); draw(); } catch (e) { U.toast(e.message); } }));
+    const cfg = el.querySelector("#cfg");
+    if (cfg) cfg.onclick = async () => {
+      if (cfg.dataset.c !== "1") { cfg.dataset.c = "1"; cfg.textContent = "Toque de novo: substitui as configurações daqui pelas da prévia"; return; }
+      cfg.disabled = true; cfg.textContent = "Trazendo…";
+      try { const x = await U.api("POST", "/admin/migrar/config", {}); U.toast(`Pronto: ${x.config} configurações, ${x.fotos} fotos e ${x.equipe} pessoas da equipe.`); cfg.textContent = "✓ Configurações e equipe trazidas"; }
+      catch (e) { cfg.disabled = false; cfg.textContent = "Tentar de novo"; U.toast(e.message); }
+    };
     const go = el.querySelector("#go");
     if (go) go.onclick = async () => {
       if (go.dataset.c !== "1") { go.dataset.c = "1"; go.textContent = "Toque de novo para confirmar"; return; }

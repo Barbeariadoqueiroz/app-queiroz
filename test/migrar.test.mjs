@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { _useMemoryStore } from "../lib/store.mjs";
-import { migrate, previewClients } from "../lib/migrar.mjs";
+import { migrate, previewClients, migrateConfig } from "../lib/migrar.mjs";
 
 const pb = async (st, uid) => ((await st.get(`pts/${uid}`))?.entries || []).reduce((a, e) => a + e.pts, 0);
 const deps = (log) => ({
@@ -56,4 +56,23 @@ test("leva o histórico de cortes: atendimentos sem valores, fotos só com autor
   assert.ok(await prod.get("cutphotos/f1")); assert.equal(await prod.get("cutphotos/f2"), null);
   assert.equal((await prod.get(`cnotes/${to}~`)).items[0].text, "Nuca alta");
   assert.equal((await prod.get(`users/${to}`)).photoConsent.yes, true);
+});
+
+test("traz plano, configurações e equipe da prévia (equipe sem código)", async () => {
+  const prev = _useMemoryStore(); const prod = _useMemoryStore();
+  await prev.set("users/p1", { id: "p1", role: "cliente", name: "Lucas Brito", phone: "5521989246547", plan: "completo", method: "pix", price: 11000, dependents: [{ id: "d1", name: "Pai", plan: "corte" }] });
+  await prev.set("users/b1", { id: "b1", role: "barbeiro", name: "João Pedro", phone: "5521988887777", pinHash: "x", pinSalt: "y", tokenVersion: 3 });
+  await prev.set("phones/5521988887777", { id: "b1" }); await prev.set("team/b1", { id: "b1" });
+  await prev.set("settings/agenda", { services: [{ id: "corte", price: 4000 }] });
+  await prev.set("settings/preview-secrets", { s: "não leva" });
+  await prev.set("media/svc-corte", { data: "abc" });
+  const r = await migrate(prod, prev, deps([]));
+  assert.equal(r.planos, 1);
+  const u = await prod.get(`users/${(await prod.get("phones/5521989246547")).id}`);
+  assert.equal(u.plan, "completo"); assert.equal(u.price, 11000); assert.equal(u.dependents.length, 1);
+  const c = await migrateConfig(prod, prev);
+  assert.equal(c.equipe, 1); assert.ok(c.config >= 1); assert.equal(c.fotos, 1);
+  const b = await prod.get("users/b1"); assert.equal(b.pinHash, undefined); assert.equal(b.tokenVersion, 0);
+  assert.ok(await prod.get("team/b1")); assert.equal(await prod.get("settings/preview-secrets"), null);
+  assert.equal((await migrateConfig(prod, prev)).equipeJaTinha, 1);
 });

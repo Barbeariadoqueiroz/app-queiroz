@@ -2,7 +2,7 @@
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
 import { initAgenda } from "/agenda.js?v=26";
 import { initCliente } from "/cliente.js?v=21";
-import { initDonoExtras } from "/dono-extras.js?v=15";
+import { initDonoExtras } from "/dono-extras.js?v=16";
 import { initBarbeiro } from "/barbeiro.js?v=16";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=20";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
