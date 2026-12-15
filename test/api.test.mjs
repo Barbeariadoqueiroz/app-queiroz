@@ -53,7 +53,8 @@ test("fluxo dono + cliente + pagamento Pix", async () => {
   // importa assinantes
   r = await dono("POST", "/admin/import", { text: "Nome;Celular;Plano;Forma\nJoão Silva;21 99999-1111;Corte;Pix\nPedro;(21) 98888-2222;Completo;Cartão\nRuim;123;Corte;Pix\nJoão Repetido;21999991111;Corte;Pix" });
   assert.equal(r.data.created, 2);
-  assert.equal(r.data.results.filter((x) => !x.ok).length, 2);
+  assert.equal(r.data.results.filter((x) => !x.ok).length, 1);
+  assert.equal(r.data.updated, 1, "celular já cadastrado com plano na linha: atualiza o plano, não duplica");
 
   r = await dono("GET", "/admin/overview");
   const joao = r.data.clients.find((c) => c.name === "João Silva");

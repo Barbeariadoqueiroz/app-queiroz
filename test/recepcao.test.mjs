@@ -68,3 +68,28 @@ test("recepção com painel: entra, vê o que foi liberado, vende no próprio no
   await dono("PUT", `/admin/team/${rec.id}`, { panel: false });
   assert.equal((await rc("GET", "/me")).status, 401);
 });
+
+test("nome curto: cliente é obrigado a informar o nome completo; dono pode pedir", async () => {
+  _useMemoryStore();
+  const dono = client("2026-12-15", "10:00");
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
+  const mk = async (name, phone, extra = {}) => {
+    const c0 = (await dono("POST", "/admin/clients", { name, phone, plan: "corte", ...extra })).data.client;
+    const tok = (await dono("POST", `/admin/clients/${c0.id}/access`)).data.link.split("/acesso/")[1];
+    const c = client("2026-12-15", "10:00"); await c("POST", `/access/${tok}`, { pin: "1111", birthDate: "01/01/1990" }); c.id = c0.id; return c;
+  };
+  const vitu = await mk("Vitu", "21955551111");
+  let r = await vitu("GET", "/me"); assert.equal(r.data.needsFullName, true);
+  assert.equal((await vitu("POST", "/me/fullname", { name: "Victor" })).status, 400);
+  assert.equal((await vitu("POST", "/me/fullname", { name: "Victor de Souza" })).status, 200);
+  r = await vitu("GET", "/me"); assert.ok(!r.data.needsFullName); assert.equal(r.data.user.name, "Victor de Souza");
+  const ov = (await dono("GET", "/admin/overview")).data;
+  assert.ok(ov.notices.some((n) => /Vitu completou o nome/.test(n.text)));
+  // dono marca nome incompleto em quem tem 2 palavras
+  const dg = await mk("Dg Rafael", "21955552222");
+  assert.ok(!(await dg("GET", "/me")).data.needsFullName);
+  await dono("PUT", `/admin/clients/${dg.id}`, { nameIncomplete: true });
+  assert.equal((await dg("GET", "/me")).data.needsFullName, true);
+  await dg("POST", "/me/fullname", { name: "Diego Rafael Lima" });
+  assert.ok(!(await dg("GET", "/me")).data.needsFullName);
+});

@@ -139,6 +139,7 @@ async function render() {
     if (me.user.role === "dono") { if (!p.startsWith("/painel")) history.replaceState({}, "", "/painel"); return renderOwner(me); }
     if (me.user.role === "barbeiro") { if (!p.startsWith("/barbeiro")) history.replaceState({}, "", "/barbeiro"); return AG.renderBarber(me); }
     if (!p.startsWith("/app")) history.replaceState({}, "", "/app");
+    if (me.needsFullName) return renderFullName(me.user);
     if (me.needsBirthDate) return renderBirth(me.user);
     if (me.needsTerms) return CL.termsGate(me, () => render());
     return renderClient(me);
@@ -313,6 +314,21 @@ function maskDate(v) {
 const BIRTH_FIELD = `<label>Data de nascimento<input name="birth" type="text" inputmode="numeric" autocomplete="bday" placeholder="dd/mm/aaaa" maxlength="10" required></label>`;
 
 // ---------- completar cadastro (obrigatório) ----------
+function renderFullName(user, err = "") {
+  $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
+    <p class="kicker">Seja bem-vindo à</p><h1>Barbearia do Queiroz</h1>
+    <p class="sub">Oi, ${esc(user.name.split(" ")[0])}! Para liberar o app, precisamos do seu nome completo (nome e sobrenome).</p>
+    <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
+      <label>Nome completo<input name="name" autocomplete="name" autocapitalize="words" value="${esc(user.name.split(" ").length > 1 ? user.name : "")}" placeholder="Ex.: João da Silva Souza" required></label>
+      <button class="btn block" type="submit">Continuar</button></form></section>`;
+  const f = document.getElementById("f");
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api("POST", "/me/fullname", { name: f.name.value }); render(); }
+    catch (er) { renderFullName(user, er.message); }
+  };
+}
+
 function renderBirth(user, err = "") {
   $app.innerHTML = `<section class="hero">${themeButton()}<img src="/img/logo.png" alt="">
     <p class="kicker">Seja bem-vindo à</p><h1>Barbearia do Queiroz</h1>
@@ -771,6 +787,7 @@ function clientSheet(c) {
     <form class="form" id="cf">
       ${c ? "" : `<p class="note" style="margin:0">Só nome e celular. A data de nascimento o próprio cliente preenche no primeiro acesso.</p>`}
       <label>Nome completo<input name="name" value="${esc(c?.name || "")}" required></label>
+      <label class="check"><input type="checkbox" name="nameInc" ${c?.nameIncomplete ? "checked" : ""}> Pedir o nome completo no próximo acesso <span class="hint">(nome de uma palavra só já pede sozinho)</span></label>
       <label>Sexo<select name="sex"><option value="">A confirmar</option><option value="M" ${c?.sex === "M" ? "selected" : ""}>Masculino</option><option value="F" ${c?.sex === "F" ? "selected" : ""}>Feminino</option></select></label>
       <label>Celular (WhatsApp)<input name="phone" type="tel" inputmode="tel" value="${esc(c ? c.phoneLabel : "")}" placeholder="(21) 99999-9999" required></label>
       ${c ? `<div class="row" style="border-top:0;padding:0"><span>Nascimento</span><span>${esc(c.birthLabel || "o cliente ainda não preencheu")}</span></div>` : ""}
@@ -819,7 +836,7 @@ function clientSheet(c) {
   cf.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
   cf.onsubmit = async (e) => {
     e.preventDefault();
-    const body = { name: cf.name.value, phone: cf.phone.value || undefined, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value };
+    const body = { name: cf.name.value, phone: cf.phone.value || undefined, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value, nameIncomplete: cf.nameInc.checked };
     if (c) body.active = !!cf.active.value;
     try {
       if (c) await api("PUT", `/admin/clients/${c.id}`, body);
@@ -898,8 +915,9 @@ function importSheet() {
   f.file.onchange = async () => { const fl = f.file.files[0]; if (fl) f.text.value = (await fl.text()).replace(/^\uFEFF/, ""); };
   const dupe = (x) => /já cadastrado|já existe alguém/i.test(x.error || "");
   const show = (r, dry) => {
-    const ok = r.results.filter((x) => x.ok).length, bad = r.results.filter((x) => !x.ok && !dupe(x)), dup = r.results.filter((x) => !x.ok && dupe(x));
-    out.innerHTML = `<div class="alert ${bad.length ? "red" : "green"}">${dry ? `${ok} prontos para importar` : `${ok} importados`}${dup.length ? `, ${dup.length} ignorados (celular já cadastrado)` : ""}${bad.length ? `, ${bad.length} com problema` : ""}.</div>
+    const upd = r.results.filter((x) => x.ok && x.updated).length;
+    const ok = r.results.filter((x) => x.ok && !x.updated).length, bad = r.results.filter((x) => !x.ok && !dupe(x)), dup = r.results.filter((x) => !x.ok && dupe(x));
+    out.innerHTML = `<div class="alert ${bad.length ? "red" : "green"}">${dry ? `${ok} prontos para importar` : `${ok} importados`}${upd ? `, ${upd} já cadastrados ${dry ? "vão ter" : "tiveram"} o plano atualizado` : ""}${dup.length ? `, ${dup.length} ignorados (celular já cadastrado)` : ""}${bad.length ? `, ${bad.length} com problema` : ""}.</div>
       ${bad.length ? `<ul class="results">${bad.map((x) => `<li class="bad">Linha ${x.line} (${esc(x.name || "?")}): ${esc(x.error)}</li>`).join("")}</ul>` : ""}
       ${dup.length ? `<details><summary class="note">Ver os ignorados</summary><ul class="results">${dup.map((x) => `<li>Linha ${x.line}: ${esc(x.name || "?")}</li>`).join("")}</ul></details>` : ""}`;
   };
