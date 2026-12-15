@@ -238,14 +238,14 @@ async function ownerCards(el) {
 
 // ---------- trocar meu código ----------
 function renderChangePin(me, forced = false, err = "") {
-  const n = me.user.role === "dono" ? 6 : 4;
+  const dono = me.user.role === "dono", n = dono ? 6 : 4, nl = dono ? "4 ou 6" : "4";
   const back = homeFor(me.user.role);
   $app.innerHTML = `<section class="hero">${themeButton()}<img src="${logoSrc()}"${logoCls()} alt="">
     <h1>${forced ? `Crie seu novo código de ${n} números` : "Trocar meu código"}</h1>
-    <p class="sub">${forced ? "Para mais segurança, o código do dono agora tem 6 números. Digite o código que você usa hoje e crie o novo." : `Digite o código atual e escolha um novo de ${n} números.`} Não mande seu código para ninguém, nem por WhatsApp.</p>
+    <p class="sub">${forced ? "Para mais segurança, o código do dono agora tem 6 números. Digite o código que você usa hoje e crie o novo." : `Digite o código atual e escolha um novo de ${nl} números.`} Não mande seu código para ninguém, nem por WhatsApp.</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
       <label>Código atual<input name="cur" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" required></label>
-      <label>Novo código (${n} números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${n}" autocomplete="new-password" required></label>
+      <label>Novo código (${nl} números)<input name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${n}" autocomplete="new-password" required></label>
       <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="${n}" autocomplete="new-password" required></label>
       <button class="btn block" type="submit">Salvar novo código</button>
       ${forced ? `<button class="link" type="button" data-act="logout" style="text-align:center">Sair</button>` : `<a class="link" style="text-align:center" href="${back}" data-go>Voltar</a>`}
@@ -253,7 +253,7 @@ function renderChangePin(me, forced = false, err = "") {
   const f = document.getElementById("f");
   f.onsubmit = async (e) => {
     e.preventDefault();
-    if (!new RegExp(`^\\d{${n}}$`).test(f.pin.value)) return renderChangePin(me, forced, `O novo código precisa ter ${n} números.`);
+    if (!(dono ? /^(\d{4}|\d{6})$/ : /^\d{4}$/).test(f.pin.value)) return renderChangePin(me, forced, `O novo código precisa ter ${nl} números.`);
     if (f.pin.value !== f.pin2.value) return renderChangePin(me, forced, "Os dois códigos novos não são iguais.");
     try {
       await api("POST", "/me/pin", { current: f.cur.value, pin: f.pin.value });
@@ -300,9 +300,9 @@ function renderOwnerRecover(phone = "", err = "") {
     <p class="sub">Use um dos códigos de recuperação que você guardou quando criou o acesso. Cada um vale uma vez.</p>
     <form id="f" novalidate>${err ? `<div class="err">${esc(err)}</div>` : ""}
       <label>Seu celular<input name="phone" type="tel" inputmode="tel" placeholder="(21) 99999-9999" value="${esc(phone)}" required></label>
-      <label>Código de recuperação<input name="code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" placeholder="ABCD-EF23" required></label>
+      <label>Código de recuperação<input name="code" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="9" placeholder="8 letras e números da sua lista" required></label>
       <p class="note" style="margin:-4px 0 0">Use um dos 6 códigos que apareceram quando você criou o acesso de dono <b>neste app</b>. O app oficial e a prévia têm códigos diferentes.</p>
-      <label>Novo código (6 números)<input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
+      <label>Novo código (4 ou 6 números)<input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
       <label>Repita o novo código<input name="pin2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
       <button class="btn block" type="submit">Salvar e entrar</button>
       <a class="link" style="text-align:center" href="/entrar" data-go>Voltar</a>
@@ -313,8 +313,9 @@ function renderOwnerRecover(phone = "", err = "") {
   f.code.addEventListener("input", (e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8); e.target.value = v.length > 4 ? `${v.slice(0, 4)}-${v.slice(4)}` : v; });
   f.onsubmit = async (e) => {
     e.preventDefault();
-    if (f.code.value.replace(/[^A-Z0-9]/gi, "").length !== 8) return renderOwnerRecover(f.phone.value, "O código de recuperação tem 8 letras e números (ex.: ABCD-EF23).");
-    if (!/^\d{6}$/.test(f.pin.value)) return renderOwnerRecover(f.phone.value, "O código do dono precisa ter 6 números.");
+    if (f.code.value.replace(/[^A-Z0-9]/gi, "").length !== 8) return renderOwnerRecover(f.phone.value, "O código de recuperação tem 8 letras e números, com um traço no meio.");
+    if (f.code.value.toUpperCase().replace(/[^A-Z0-9]/g, "") === "ABCDEF23") return renderOwnerRecover(f.phone.value, "ABCD-EF23 era só um exemplo. Digite um dos códigos da sua lista.");
+    if (!/^(\d{4}|\d{6})$/.test(f.pin.value)) return renderOwnerRecover(f.phone.value, "O código do dono precisa ter 4 ou 6 números.");
     if (f.pin.value !== f.pin2.value) return renderOwnerRecover(f.phone.value, "Os dois códigos não são iguais.");
     const btn = f.querySelector("button[type=submit]"); if (btn.disabled) return; btn.disabled = true; btn.textContent = "Conferindo…"; // evita gastar tentativas com toques repetidos
     try {

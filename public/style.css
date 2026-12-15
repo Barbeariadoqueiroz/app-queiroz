@@ -64,6 +64,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hero input { background: var(--head-field); border: 1px solid var(--head-field-line); border-radius: 12px; padding: 14px; color: var(--head-ink); font-size: 18px; }
 .hero input:focus { outline: 2px solid var(--head-ink); outline-offset: 1px; }
 .hero .btn { background: var(--head-ink); color: var(--head-bg); border-color: var(--head-ink); }
+.hero .btn.ghost { background: transparent; color: var(--head-ink); }
 .hero .link { background: none; border: 0; color: var(--head-soft); text-decoration: underline; cursor: pointer; padding: 8px; font-size: 14px; }
 .hero .err { background: var(--head-err-bg); color: var(--head-err-ink); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
 .hero .help { background: var(--head-field); border: 1px solid var(--head-field-line); border-radius: 12px; padding: 14px; font-size: 14px; color: var(--head-soft); max-width: 360px; width: 100%; margin-top: 12px; }
