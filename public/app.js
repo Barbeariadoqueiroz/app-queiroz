@@ -870,6 +870,14 @@ function clientSheet(c) {
         <label>Valor diferente <span class="hint">vazio = preço do plano</span><input name="price" inputmode="decimal" placeholder="ex.: 90,00" value="${c?.customPrice ? (c.customPrice / 100).toFixed(2).replace(".", ",") : ""}"></label>
         <label>1º mês cobrado pelo app<select name="startCycle">${[...new Set([startDefault, ...cycles])].sort().map((cy) => `<option value="${cy}" ${cy === startDefault ? "selected" : ""}>${cycleLabel(cy)} (vence 08)</option>`).join("")}</select></label>
       </div>
+      <div class="card" style="margin:0">
+        <label>Cortes do plano<select name="cutsMode"><option value="">Padrão (1 por semana, o 5º do mês é cortesia)</option><option value="x" ${c?.planCuts ? "selected" : ""}>Diferente para este cliente</option></select></label>
+        <div id="cutsx" class="two" ${c?.planCuts ? "" : "hidden"} style="margin-top:8px">
+          <label>Quantos cortes<input name="cutsN" type="number" inputmode="numeric" min="1" max="10" value="${c?.planCuts?.n || 2}"></label>
+          <label>Por<select name="cutsPer"><option value="mes" ${c?.planCuts?.per !== "semana" ? "selected" : ""}>mês (dia 8 a 7)</option><option value="semana" ${c?.planCuts?.per === "semana" ? "selected" : ""}>semana</option></select></label>
+        </div>
+        <p class="note" id="cutsinfo" style="margin:6px 0 0"></p>
+      </div>
       <label>Observações<input name="notes" value="${esc(c?.notes || "")}" maxlength="300"></label>
       </div></details>
       ${c ? `<input type="hidden" name="active" value="${c.active ? "1" : ""}">` : ""}
@@ -903,9 +911,23 @@ function clientSheet(c) {
 
   const cf = sh.querySelector("#cf");
   cf.phone.addEventListener("input", (e) => (e.target.value = maskPhone(e.target.value)));
+  const cutsInfo = () => {
+    const box = sh.querySelector("#cutsx"), info = sh.querySelector("#cutsinfo"); if (!box) return;
+    const on = cf.cutsMode.value === "x"; box.hidden = !on;
+    const plan = CONFIG.plans.find((p) => p.id === cf.plan.value);
+    const price = cf.price.value ? Math.round(Number(cf.price.value.replace(",", ".")) * 100) : plan?.price;
+    const n = Math.max(1, parseInt(cf.cutsN.value, 10) || 1);
+    if (!plan || !price) { info.textContent = ""; return; }
+    const per = on ? (cf.cutsPer.value === "mes" ? n : 4 * n) : 4;
+    info.textContent = on ? `Cada corte do plano vale ${brl(Math.round(price / per))} para a comissão (${brl(price)} ÷ ${per}). Passou de ${n} ${cf.cutsPer.value === "mes" ? "no mês" : "na semana"}, o corte sai como avulso.` : `Cada corte do plano vale ${brl(Math.round(price / 4))} para a comissão (${brl(price)} ÷ 4).`;
+  };
+  ["cutsMode", "cutsN", "cutsPer", "plan", "price"].forEach((n) => cf[n]?.addEventListener("input", cutsInfo));
+  ["cutsMode", "cutsPer", "plan"].forEach((n) => cf[n]?.addEventListener("change", cutsInfo));
+  cutsInfo();
   cf.onsubmit = async (e) => {
     e.preventDefault();
     const body = { name: cf.name.value, phone: cf.phone.value || undefined, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value, nameIncomplete: cf.nameInc.checked };
+    body.planCuts = cf.cutsMode.value === "x" ? { n: parseInt(cf.cutsN.value, 10), per: cf.cutsPer.value } : null;
     if (c) body.active = !!cf.active.value;
     try {
       if (c) await api("PUT", `/admin/clients/${c.id}`, body);
