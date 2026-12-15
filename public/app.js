@@ -187,6 +187,29 @@ function renderLogin(errorMsg = "") {
   };
 }
 
+// ---------- conferência mensal dos cartões ----------
+async function ownerCards(el) {
+  const [r, ch] = await Promise.all([api("GET", "/admin/cartoes"), api("GET", "/admin/challenge").catch(() => null)]);
+  const credits = (ch?.credits || []).filter((c) => c.card);
+  const nFail = r.clients.filter((c) => c.failed).length;
+  el.innerHTML = `<h2 class="page-h">Conferir cartões · ${esc(r.cycleLabel)}</h2>
+    <p class="note" style="margin-top:0">A InfinitePay cobra o cartão no dia 8, mas não avisa o app. Todo dia ${r.day}, abra o app da InfinitePay (Planos e Assinaturas), confira cada cliente abaixo e marque quem teve o <b>cartão recusado</b>. Quem ficar como Pago continua com o plano em dia.</p>
+    ${r.done ? `<div class="alert green">✓ Conferido por <b>${esc(r.done.byName)}</b> em ${fmtDate(r.done.at)}. <button class="link" id="ccundo">Desfazer</button></div>` : ""}
+    <div class="card"><div class="label">${r.clients.length} clientes no cartão${nFail ? ` · ${nFail} recusado${nFail > 1 ? "s" : ""}` : ""}</div>
+      ${r.clients.length ? `<ul class="history">${r.clients.map((c) => `<li><div><b>${esc(c.name)}</b><small>${esc(c.planName)} · ${esc(c.priceLabel)} · ${esc(c.phoneLabel || "")}</small></div>
+        <span class="chips-pick" style="margin:0"><button type="button" class="chip ${c.failed ? "off" : ""}" data-cs="${c.id}|0">Pago</button><button type="button" class="chip ${c.failed ? "" : "off"}" data-cs="${c.id}|1">Cartão recusado</button></span></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum cliente de plano no cartão.</p>`}</div>
+    <div class="card"><div class="label">Descontos a dar no cartão (${credits.length})</div>
+      ${credits.length ? `<p class="note" style="margin-top:0">Cliente do cartão que ganhou desconto por indicação. O cartão cobra o valor cheio: devolva o desconto (Pix ou estorno parcial na InfinitePay) e toque em Já dei.</p><ul class="history">${credits.map((c) => `<li><div><b>${esc(c.name)}</b></div><span style="display:flex;gap:6px;align-items:center"><b>${brl(c.amount)}</b><button class="btn small ghost" data-cr="${c.uid}">Já dei</button></span></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum desconto para dar agora.</p>`}</div>
+    ${r.done ? "" : `<button class="btn block" id="ccdone">✓ Conferido</button>`}
+    ${ME?.user?.recep ? "" : `<div class="card" style="margin-top:14px"><label>Dia da tarefa no mês<input id="ccday" type="number" min="1" max="28" value="${r.day}"></label><button class="btn small ghost" id="ccsave" type="button">Salvar dia</button>
+      <p class="note" style="margin:6px 0 0">A tarefa aparece no Início a partir desse dia, para você e para a recepção (se liberada), até alguém tocar em Conferido.</p></div>`}`;
+  el.querySelectorAll("[data-cs]").forEach((b) => (b.onclick = async () => { const [id, f] = b.dataset.cs.split("|"); try { await api("POST", `/admin/cartoes/${id}/status`, { failed: f === "1" }); await ownerCards(el); } catch (e) { toast(e.message); } }));
+  el.querySelectorAll("[data-cr]").forEach((b) => (b.onclick = async () => { try { await api("POST", `/admin/challenge/credit/${b.dataset.cr}`, {}); toast("Marcado como dado."); await ownerCards(el); } catch (e) { toast(e.message); } }));
+  const dn = el.querySelector("#ccdone"); if (dn) dn.onclick = async () => { try { await api("POST", "/admin/cartoes/done", {}); toast("Conferência registrada."); OWNER.cards = null; await ownerCards(el); } catch (e) { toast(e.message); } };
+  const un = el.querySelector("#ccundo"); if (un) un.onclick = async () => { try { await api("POST", "/admin/cartoes/done", { undo: true }); await ownerCards(el); } catch (e) { toast(e.message); } };
+  const sv = el.querySelector("#ccsave"); if (sv) sv.onclick = async () => { try { await api("PUT", "/admin/cartoes/settings", { day: el.querySelector("#ccday").value }); toast("Salvo."); await ownerCards(el); } catch (e) { toast(e.message); } };
+}
+
 // ---------- trocar meu código ----------
 function renderChangePin(me, forced = false, err = "") {
   const n = me.user.role === "dono" ? 6 : 4;
@@ -485,7 +508,7 @@ function fmtSeen(iso) {
   return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`;
 }
 
-async function loadOwner() { [OWNER.data, OWNER.metas, OWNER.leads] = await Promise.all([api("GET", "/admin/overview"), api("GET", "/admin/metas-planos").catch(() => null), api("GET", "/admin/leads").then((r) => r.leads).catch(() => [])]); }
+async function loadOwner() { [OWNER.data, OWNER.metas, OWNER.leads, OWNER.cards] = await Promise.all([api("GET", "/admin/overview"), api("GET", "/admin/metas-planos").catch(() => null), api("GET", "/admin/leads").then((r) => r.leads).catch(() => []), api("GET", "/admin/cartoes").catch(() => null)]); }
 function metaPlanosCard() {
   const m = OWNER.metas; if (!m || !m.target) return "";
   const pct = Math.min(100, Math.round((m.revenue / m.target) * 100));
@@ -498,7 +521,7 @@ function metaPlanosCard() {
 
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"], ["ajuda", "❓ Dúvidas: como usar o painel"]]],
-  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["comissao", "Comissão por barbeiro"]]],
+  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
@@ -538,6 +561,7 @@ async function renderOwner(me) {
     if (sec === "vender") return await BB.sellPage(el, { user: ME.user });
     if (sec === "servicos") return await AG.ownerServices(el);
     if (sec === "custos") return await DD.ownerCosts(el);
+    if (sec === "cartoes") return await ownerCards(el);
     if (sec === "horario") return await AG.ownerShop(el);
     if (sec === "avaliacoes") return await DX.ownerRatings(el);
     if (sec === "pontos") return await DX.ownerPoints(el);
@@ -596,7 +620,11 @@ function ownerAlerts() {
   const bToday = (d.birthdays || []).filter((x) => x.inDays === 0);
   const extra = `${bToday.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go>🎂 <b>Aniversário hoje:</b> ${bToday.map((x) => esc(x.name.split(" ")[0])).join(", ")} · toque para ver</a>` : ""}${d.fiadoTotal ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>A receber junto com o plano: ${brl(d.fiadoTotal)}</b> (${(d.fiadoOpen || []).length} cliente${(d.fiadoOpen || []).length === 1 ? "" : "s"}) · toque para ver</a>` : ""}${(d.duplicates || []).length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pessoas" data-go><b>${d.duplicates.length} possível${d.duplicates.length === 1 ? "" : "is"} cadastro${d.duplicates.length === 1 ? "" : "s"} repetido${d.duplicates.length === 1 ? "" : "s"}</b> · toque para ver</a>` : ""}${d.lowRatings ? `<a class="alert red" style="display:block;text-decoration:none" href="/painel/avaliacoes" data-go><b>${d.lowRatings === 1 ? "1 avaliação baixa" : `${d.lowRatings} avaliações baixas`} (1 ou 2 estrelas)</b> · toque para ver</a>` : ""}${d.redeemPending ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/pontos" data-go><b>${d.redeemPending} resgate${d.redeemPending === 1 ? "" : "s"} de pontos</b> para entregar · toque para ver</a>` : ""}`;
   const ld = OWNER.leads || [];
-  return `${ld.length ? `<a class="alert green" style="display:block;text-decoration:none" href="/painel/presente" data-go>🎁 <b>${ld.length} pedido${ld.length > 1 ? "s" : ""} pelo link de indicação</b> · toque para ver</a>` : ""}${metaPlanosCard()}${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
+  const cc = OWNER.cards;
+  const cardTask = cc && cc.clients.length ? (cc.done
+    ? (cc.due ? `<a class="alert green" style="display:block;text-decoration:none" href="/painel/cartoes" data-go>💳 Cartões de ${esc(cc.cycleLabel)} conferidos por <b>${esc((cc.done.byName || "").split(" ")[0])}</b> em ${fmtDate(cc.done.at)}</a>` : "")
+    : cc.due ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/cartoes" data-go>💳 <b>Tarefa do mês: conferir os cartões na InfinitePay</b> (${cc.clients.length} clientes de ${esc(cc.cycleLabel)}) · toque para conferir</a>` : "") : "";
+  return `${cardTask}${ld.length ? `<a class="alert green" style="display:block;text-decoration:none" href="/painel/presente" data-go>🎁 <b>${ld.length} pedido${ld.length > 1 ? "s" : ""} pelo link de indicação</b> · toque para ver</a>` : ""}${metaPlanosCard()}${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
     <p style="margin:4px 0 8px;font-size:14px">O cliente cancelou a tempo e escolheu o dinheiro de volta. Faça o estorno no app da InfinitePay (ou na Conta Web) e depois toque em “Já devolvi”.</p>
     ${rf.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="flex:1;min-width:160px">${esc(r.name)} · <b>${brl(r.amount)}</b> <small>(${esc(r.method === "cartao" || r.method === "credit_card" ? "cartão" : "Pix")}, ${fmtDate(r.at)})</small></span>
       ${r.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="${wa(r.phone, `Olá, ${r.name.split(" ")[0]}! Já fizemos a devolução de ${brl(r.amount)} do seu horário cancelado.`)}">Avisar</a>` : ""}

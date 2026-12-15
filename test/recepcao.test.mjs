@@ -56,6 +56,14 @@ test("recepção com painel: entra, vê o que foi liberado, vende no próprio no
   // Dúvidas da recepção: sem as de áreas bloqueadas
   const faq = (await rc("GET", "/faq")).data.items;
   assert.ok(faq.some((x) => /Registrar venda/.test(x.a))); assert.ok(!faq.some((x) => /Pagar barbeiros e vales/.test(x.a)));
+  // conferência dos cartões
+  const card = (await dono("POST", "/admin/clients", { name: "Douglas Cartão", phone: "21966665964", plan: "corte", method: "cartao", startCycle: "2026-12" })).data.client;
+  r = await rc("GET", "/admin/cartoes"); assert.equal(r.status, 200); assert.equal(r.data.due, true); assert.ok(r.data.clients.some((c) => c.id === card.id));
+  assert.equal((await rc("POST", `/admin/cartoes/${card.id}/status`, { failed: true })).status, 200);
+  assert.equal((await rc("GET", "/admin/cartoes")).data.clients.find((c) => c.id === card.id).failed, true);
+  assert.equal((await rc("PUT", "/admin/cartoes/settings", { day: 10 })).status, 403, "só o dono muda o dia");
+  r = await rc("POST", "/admin/cartoes/done", {}); assert.equal(r.data.done.byName, "Rafael Recepção");
+  assert.equal((await dono("GET", "/admin/cartoes")).data.done.byName, "Rafael Recepção");
   // dono desliga o painel: sai na hora
   await dono("PUT", `/admin/team/${rec.id}`, { panel: false });
   assert.equal((await rc("GET", "/me")).status, 401);
