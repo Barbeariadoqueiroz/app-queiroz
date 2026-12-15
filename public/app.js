@@ -481,7 +481,7 @@ function renderClient(me) {
     const red = ["atrasado", "pausado"].includes(s.state);
     const deps = me.dependents || [];
     const payBtn = me.payTotal
-      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(me.payTotal)}${s.payCycle ? ` (${esc(s.payCycleLabel)})` : ""}</button>${me.payTotal !== (s.payCycle ? u.price : 0) ? `<p class="note">Inclui ${[deps.some((d) => d.payCycle) ? "a mensalidade dos seus dependentes" : "", me.fiado?.balance ? `o que ficou para pagar junto com o plano (${brl(me.fiado.balance)})` : "", me.payDiscount ? `${brl(me.payDiscount)} de desconto por indicação` : ""].filter(Boolean).join(" e ")}.</p>` : ""}
+      ? `<button class="btn block" data-act="pay">Pagar plano · ${brl(me.payTotal)}${s.payCycle ? ` (${esc(s.payCycleLabel)})` : ""}</button>${me.payTotal !== (s.payCycle ? u.price : 0) ? `<p class="note">Inclui ${[deps.some((d) => d.payCycle) ? "a mensalidade dos seus dependentes" : "", (me.paidTogether || []).some((x) => x.payCycle) ? `a mensalidade de ${(me.paidTogether || []).filter((x) => x.payCycle).map((x) => x.name.split(" ")[0]).join(", ")}` : "", me.fiado?.balance ? `o que ficou para pagar junto com o plano (${brl(me.fiado.balance)})` : "", me.payDiscount ? `${brl(me.payDiscount)} de desconto por indicação` : ""].filter(Boolean).join(" e ")}.</p>` : ""}
          <p class="note">Abre o pagamento seguro da InfinitePay (Pix ou cartão). A confirmação chega sozinha no app.</p>`
       : "";
     const fi = me.fiado && (me.fiado.enabled || me.fiado.balance) ? `<div class="card"><div class="label">Minha conta na barbearia</div>
@@ -495,7 +495,8 @@ function renderClient(me) {
       <div class="price">${brl(u.price)} <small>/ mês</small></div>
       <div class="row"><span>Forma de pagamento</span><span>${isCard ? "Cartão (automático)" : "Pix"}</span></div>
       <div class="row"><span>${s.payCycle ? "Vencimento" : "Próximo vencimento"}</span><span>${esc(s.nextDueLabel || "")}</span></div>
-      ${isCard && !s.payCycle ? `<p class="note">A mensalidade é cobrada no seu cartão todo dia 8 pela InfinitePay.</p>` : ""}
+      ${me.payerName ? `<p class="note">Seu plano é pago junto com o de ${esc(me.payerName)}.</p>` : isCard && !s.payCycle ? `<p class="note">A mensalidade é cobrada no seu cartão todo dia 8 pela InfinitePay.</p>` : ""}
+      ${(me.paidTogether || []).map((x) => `<div class="row"><span>${esc(x.name.split(" ")[0])} · pago junto com o seu</span><span>${brl(x.price)} ${chip(x.state)}</span></div>`).join("")}
       ${deps.filter((d) => d.plan !== "nenhum").map((d) => `<div class="row"><span>${esc(d.name.split(" ")[0])} · ${esc(d.planName)}</span><span>${brl(d.price)} ${chip(d.state)}</span></div>`).join("")}
       ${s.state === "pausado" ? `<p class="note">Com o plano pausado, você ainda pode agendar pagando o preço avulso.</p>` : ""}
       ${payBtn ? `<div class="stack" style="margin-top:12px">${payBtn}</div>` : ""}
@@ -786,7 +787,7 @@ function drawOwner() {
     <div class="list">
       ${list.length ? list.map((c) => `
         <div class="item" data-id="${c.id}" role="button" tabindex="0">
-          <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? ` · usa o app${c.pushOn ? " 🔔" : ""}${c.lastSeen ? ` (visto ${fmtSeen(c.lastSeen)})` : ""}` : " · ainda não entrou no app"}</small></div>
+          <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${c.payerName ? `pago junto com ${esc(c.payerName.split(" ")[0])}` : METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? ` · usa o app${c.pushOn ? " 🔔" : ""}${c.lastSeen ? ` (visto ${fmtSeen(c.lastSeen)})` : ""}` : " · ainda não entrou no app"}</small></div>
           ${OWNER.filter === "cobrar" && c.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" data-stop href="${wa(c.phone, reminderText(c))}">Lembrar</a>` : ""}
           ${chip(c.status.state)}
         </div>`).join("") : `<div class="empty">${d.clients.length ? "Ninguém neste filtro." : "Nenhum assinante ainda. Comece por “Importar lista” ou “+ Novo assinante”."}</div>`}
@@ -879,6 +880,7 @@ function clientSheet(c) {
         </div>
         <p class="note" id="cutsinfo" style="margin:6px 0 0"></p>
       </div>
+      ${c ? `<label>Plano pago junto com <span class="hint">outro cliente paga este plano na cobrança dele</span><select name="payerId"><option value="">Ninguém (ele mesmo paga)</option>${OWNER.data.clients.filter((x) => x.id !== c.id && x.active !== false && x.plan && x.plan !== "nenhum" && !x.payerId).map((x) => `<option value="${x.id}" ${c.payerId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
       <label>Observações<input name="notes" value="${esc(c?.notes || "")}" maxlength="300"></label>
       </div></details>
       ${c ? `<input type="hidden" name="active" value="${c.active ? "1" : ""}">` : ""}
@@ -929,6 +931,7 @@ function clientSheet(c) {
     e.preventDefault();
     const body = { name: cf.name.value, phone: cf.phone.value || undefined, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value, nameIncomplete: cf.nameInc.checked };
     body.planCuts = cf.cutsMode.value === "x" ? { n: parseInt(cf.cutsN.value, 10), per: cf.cutsPer.value } : null;
+    if (cf.payerId) body.payerId = cf.payerId.value || null;
     if (c) body.active = !!cf.active.value;
     try {
       if (c) await api("PUT", `/admin/clients/${c.id}`, body);
