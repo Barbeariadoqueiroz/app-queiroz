@@ -889,22 +889,39 @@ function importSheet() {
       <p class="note" style="margin:0">Uma pessoa por linha, separando com ponto e vírgula (ou cole direto de uma planilha):<br>
       <b>Nome; Celular</b> e, se quiser, <b>Sexo (M ou F); Plano; Forma; Valor</b><br>Ex.: <code>João Silva; 21 99999-1111; M</code><br>
       Sem plano informado, entra como cliente sem plano. Depois você marca quem é assinante. Quem entra agora começa a ser cobrado pelo app a partir de ${esc(cycleLabel(OWNER.data.nextCycle))} (vence 08).</p>
+      <label>Ou escolha o arquivo da lista (.txt ou .csv)<input type="file" name="file" accept=".txt,.csv,text/plain,text/csv"></label>
       <textarea name="text" placeholder="Nome; Celular; Plano; Forma"></textarea>
       <div class="two"><button class="btn ghost" type="button" data-act="check">Conferir</button><button class="btn" type="submit">Importar</button></div>
       <div id="imr"></div>
     </form>`);
   const f = sh.querySelector("#imf"), out = sh.querySelector("#imr");
+  f.file.onchange = async () => { const fl = f.file.files[0]; if (fl) f.text.value = (await fl.text()).replace(/^\uFEFF/, ""); };
+  const dupe = (x) => /já cadastrado|já existe alguém/i.test(x.error || "");
   const show = (r, dry) => {
-    const ok = r.results.filter((x) => x.ok).length, bad = r.results.filter((x) => !x.ok);
-    out.innerHTML = `<div class="alert ${bad.length ? "red" : "green"}">${dry ? `${ok} prontos para importar` : `${r.created} importados`}${bad.length ? `, ${bad.length} com problema` : ""}.</div>
-      ${bad.length ? `<ul class="results">${bad.map((x) => `<li class="bad">Linha ${x.line} (${esc(x.name || "?")}): ${esc(x.error)}</li>`).join("")}</ul>` : ""}`;
+    const ok = r.results.filter((x) => x.ok).length, bad = r.results.filter((x) => !x.ok && !dupe(x)), dup = r.results.filter((x) => !x.ok && dupe(x));
+    out.innerHTML = `<div class="alert ${bad.length ? "red" : "green"}">${dry ? `${ok} prontos para importar` : `${ok} importados`}${dup.length ? `, ${dup.length} ignorados (celular já cadastrado)` : ""}${bad.length ? `, ${bad.length} com problema` : ""}.</div>
+      ${bad.length ? `<ul class="results">${bad.map((x) => `<li class="bad">Linha ${x.line} (${esc(x.name || "?")}): ${esc(x.error)}</li>`).join("")}</ul>` : ""}
+      ${dup.length ? `<details><summary class="note">Ver os ignorados</summary><ul class="results">${dup.map((x) => `<li>Linha ${x.line}: ${esc(x.name || "?")}</li>`).join("")}</ul></details>` : ""}`;
+  };
+  // manda em partes de 25 linhas (lista grande não estoura o tempo do servidor)
+  const send = async (dryRun) => {
+    const lines = f.text.value.split(/\r?\n/);
+    const all = { results: [] };
+    for (let i = 0; i < lines.length; i += 25) {
+      out.innerHTML = `<div class="loading">${dryRun ? "Conferindo" : "Importando"}… ${Math.min(i + 25, lines.length)} de ${lines.length}</div>`;
+      const part = lines.slice(i, i + 25);
+      if (!part.join("").trim()) continue;
+      const r = await api("POST", "/admin/import", { text: part.join("\n"), dryRun });
+      for (const x of r.results) all.results.push({ ...x, line: x.line + i });
+    }
+    return all;
   };
   sh.querySelector("[data-act=check]").onclick = async () => {
-    try { show(await api("POST", "/admin/import", { text: f.text.value, dryRun: true }), true); } catch (e) { toast(e.message); }
+    try { show(await send(true), true); } catch (e) { toast(e.message); }
   };
   f.onsubmit = async (e) => {
     e.preventDefault();
-    try { const r = await api("POST", "/admin/import", { text: f.text.value }); show(r, false); await refreshOwner(); }
+    try { show(await send(false), false); await refreshOwner(); }
     catch (err) { toast(err.message); }
   };
 }
