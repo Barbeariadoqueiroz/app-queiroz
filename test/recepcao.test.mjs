@@ -93,3 +93,41 @@ test("nome curto: cliente é obrigado a informar o nome completo; dono pode pedi
   await dg("POST", "/me/fullname", { name: "Diego Rafael Lima" });
   assert.ok(!(await dg("GET", "/me")).data.needsFullName);
 });
+
+test("cancelar plano no fim do mês (cliente e dono), tarefa do InfinitePay e conferência de cartões um por um", async () => {
+  _useMemoryStore();
+  const dono = client("2026-12-15", "10:00");
+  await dono("POST", "/access/setup-123", { name: "Filipe Queiroz", phone: "21964368195", pin: "123456" });
+  let r = await dono("POST", "/admin/clients", { name: "Bruno Cartão", phone: "21911112222", plan: "corte", method: "cartao", startCycle: "2026-11" });
+  const card = r.data.client;
+  r = await dono("POST", "/admin/clients", { name: "Pedro Pix", phone: "21933334444", plan: "completo", method: "pix", startCycle: "2026-11" });
+  const pix = r.data.client;
+  // conferência: um por um; só conclui quando todos conferidos
+  r = await dono("GET", "/admin/cartoes"); assert.equal(r.data.missing, 1); assert.equal(r.data.done, null);
+  assert.equal((await dono("POST", "/admin/cartoes/done", {})).status, 400);
+  r = await dono("POST", `/admin/cartoes/${card.id}/status`, { failed: false }); assert.equal(r.data.missing, 0);
+  r = await dono("GET", "/admin/cartoes"); assert.equal(r.data.missing, 0); assert.ok(r.data.done); assert.ok(r.data.clients[0].checked);
+  await dono("POST", `/admin/cartoes/${card.id}/status`, { failed: false, checked: false });
+  r = await dono("GET", "/admin/cartoes"); assert.equal(r.data.missing, 1); assert.equal(r.data.done, null);
+  // cliente do cartão cancela pelo app
+  const tok = (await dono("POST", `/admin/clients/${card.id}/access`)).data.link.split("/acesso/")[1];
+  const cl = client("2026-12-15", "10:00");
+  assert.equal((await cl("POST", `/access/${tok}`, { pin: "4321", birthDate: "1990-01-01" })).status, 200);
+  r = await cl("POST", "/me/plan-cancel", {}); assert.equal(r.status, 200); assert.equal(r.data.user.planEndsLabel, "07/01/2027");
+  r = await cl("GET", "/me"); assert.match(r.data.status.label, /Plano até 07\/01/); assert.equal(r.data.status.payCycle, null);
+  r = await dono("GET", "/admin/tasks"); assert.equal(r.data.open.length, 1); assert.match(r.data.open[0].text, /InfinitePay/);
+  r = await dono("POST", `/admin/tasks/${r.data.open[0].id}/done`, {}); assert.equal(r.data.task.done.byName, "Filipe Queiroz");
+  r = await dono("GET", "/admin/overview"); assert.ok(r.data.notices.some((n) => /cancel/.test(n.text)));
+  // dono cancela o do Pix: sem tarefa; desfaz
+  r = await dono("POST", `/admin/clients/${pix.id}/plan-end`, {}); assert.equal(r.data.client.planEndsAfter, "2026-12");
+  assert.equal((await dono("GET", "/admin/tasks")).data.open.length, 0);
+  r = await dono("POST", `/admin/clients/${pix.id}/plan-end`, { undo: true }); assert.equal(r.data.client.planEndsAfter, null);
+  await dono("POST", `/admin/clients/${pix.id}/plan-end`, {});
+  // no ciclo seguinte vira avulso
+  dono.hoje = "2027-01-08";
+  r = await dono("GET", "/admin/overview");
+  const p2 = r.data.clients.find((c) => c.id === pix.id); assert.equal(p2.status.state, "sem_plano");
+  // tarefa manual
+  r = await dono("POST", "/admin/tasks", { text: "Ligar para o fornecedor" }); assert.equal(r.status, 201);
+  assert.equal((await dono("GET", "/admin/tasks")).data.open.length, 1);
+});

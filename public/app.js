@@ -189,25 +189,47 @@ function renderLogin(errorMsg = "") {
 }
 
 // ---------- conferência mensal dos cartões ----------
+// ---------- tarefas a concluir (dono e recepção) ----------
+async function ownerTasks(el) {
+  const [r] = await Promise.all([api("GET", "/admin/tasks"), loadOwner().catch(() => {})]);
+  OWNER.tasks = r;
+  const savedTasks = OWNER.tasks; OWNER.tasks = { open: [] }; // os avisos abaixo não repetem as tarefas
+  const others = ownerAlerts(); OWNER.tasks = savedTasks;
+  el.innerHTML = `<h2 class="page-h">Tarefas a concluir</h2>
+    <p class="note" style="margin-top:0">O que precisa ser feito à mão (por você ou pela recepção). Quando terminar, toque em <b>Concluí</b>: fica registrado quem fez e quando.</p>
+    <div class="card"><div class="label">A fazer (${r.open.length})</div>
+      ${r.open.length ? `<ul class="history">${r.open.map((x) => `<li style="gap:10px"><div style="flex:1">${esc(x.text)}<small style="display:block">${fmtDate(x.at)}${x.byName ? ` · criada por ${esc(x.byName.split(" ")[0])}` : ""}</small></div>
+        <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn small" data-tdone="${esc(x.id)}">Concluí</button>${x.kind === "manual" ? `<button type="button" class="btn small ghost" data-tdel="${esc(x.id)}">Apagar</button>` : ""}</span></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhuma tarefa agora. 👍</p>`}
+      <form id="tnew" class="form" style="margin-top:10px"><label>Nova tarefa<input id="ttext" maxlength="300" placeholder="Ex.: ligar para o fornecedor de bebidas"></label><button class="btn small ghost" type="submit">Adicionar</button></form></div>
+    ${others ? `<div class="label" style="margin:14px 0 6px">Também precisa de atenção</div>${others}` : ""}
+    ${r.done.length ? `<details class="card"><summary style="cursor:pointer;font-weight:600">Concluídas (${r.done.length})</summary><ul class="history">${r.done.map((x) => `<li style="gap:10px"><div style="flex:1">${esc(x.text)}<small style="display:block;color:var(--green)">✓ ${esc((x.done.byName || "").split(" ")[0])} em ${fmtDate(x.done.at)}</small></div><button type="button" class="btn small ghost" data-tundo="${esc(x.id)}">Desfazer</button></li>`).join("")}</ul></details>` : ""}`;
+  const act = async (fn) => { try { await fn(); await ownerTasks(el); } catch (e) { toast(e.message); } };
+  el.querySelectorAll("[data-tdone]").forEach((b) => (b.onclick = () => act(() => api("POST", `/admin/tasks/${b.dataset.tdone}/done`, {}))));
+  el.querySelectorAll("[data-tundo]").forEach((b) => (b.onclick = () => act(() => api("POST", `/admin/tasks/${b.dataset.tundo}/done`, { undo: true }))));
+  el.querySelectorAll("[data-tdel]").forEach((b) => (b.onclick = () => act(() => api("DELETE", `/admin/tasks/${b.dataset.tdel}`))));
+  el.querySelector("#tnew").onsubmit = (e) => { e.preventDefault(); const v = el.querySelector("#ttext").value.trim(); if (!v) return toast("Escreva a tarefa."); act(() => api("POST", "/admin/tasks", { text: v })); };
+}
+
 async function ownerCards(el) {
   const [r, ch] = await Promise.all([api("GET", "/admin/cartoes"), api("GET", "/admin/challenge").catch(() => null)]);
   const credits = (ch?.credits || []).filter((c) => c.card);
   const nFail = r.clients.filter((c) => c.failed).length;
   el.innerHTML = `<h2 class="page-h">Conferir cartões · ${esc(r.cycleLabel)}</h2>
-    <p class="note" style="margin-top:0">A InfinitePay cobra o cartão no dia 8, mas não avisa o app. Todo dia ${r.day}, abra o app da InfinitePay (Planos e Assinaturas), confira cada cliente abaixo e marque quem teve o <b>cartão recusado</b>. Quem ficar como Pago continua com o plano em dia.</p>
-    ${r.done ? `<div class="alert green">✓ Conferido por <b>${esc(r.done.byName)}</b> em ${fmtDate(r.done.at)}. <button class="link" id="ccundo">Desfazer</button></div>` : ""}
+    <p class="note" style="margin-top:0">A InfinitePay cobra o cartão no dia 8, mas não avisa o app. Todo dia ${r.day}, abra o app da InfinitePay (Planos e Assinaturas), confira <b>um por um</b> e marque o quadrado de quem pagou, ou toque em <b>Recusado</b> se o cartão não passou. A tarefa só fica concluída quando todos estiverem conferidos.</p>
+    ${r.done ? `<div class="alert green">✓ Todos conferidos. Último por <b>${esc(r.done.byName)}</b> em ${fmtDate(r.done.at)}.</div>` : r.clients.length ? `<div class="alert">Faltam <b>${r.missing}</b> de ${r.clients.length} para conferir.</div>` : ""}
     <div class="card"><div class="label">${r.clients.length} clientes no cartão${nFail ? ` · ${nFail} recusado${nFail > 1 ? "s" : ""}` : ""}</div>
-      ${r.clients.length ? `<ul class="history">${r.clients.map((c) => `<li><div><b>${esc(c.name)}</b><small>${esc(c.planName)} · ${esc(c.priceLabel)} · ${esc(c.phoneLabel || "")}</small></div>
-        <span class="chips-pick" style="margin:0"><button type="button" class="chip ${c.failed ? "off" : ""}" data-cs="${c.id}|0">Pago</button><button type="button" class="chip ${c.failed ? "" : "off"}" data-cs="${c.id}|1">Cartão recusado</button></span></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum cliente de plano no cartão.</p>`}</div>
+      ${r.clients.length ? `<ul class="history">${r.clients.map((c) => `<li style="gap:10px"><label class="check" style="margin:0;flex:1;align-items:flex-start"><input type="checkbox" data-ok="${c.id}" ${c.checked && !c.failed ? "checked" : ""} aria-label="Pago: ${esc(c.name)}">
+          <div><b>${esc(c.name)}</b><small style="display:block">${esc(c.planName)} · ${esc(c.priceLabel)} · ${esc(c.phoneLabel || "")}${c.endsLabel ? ` · cancelado, vale até ${esc(c.endsLabel)}` : ""}</small>
+          <small style="display:block;color:${c.checked ? (c.failed ? "var(--red)" : "var(--green)") : "var(--muted)"}">${c.checked ? `${c.failed ? "✗ Recusado" : "✓ Pago"} · ${esc((c.checked.byName || "").split(" ")[0])} ${fmtDate(c.checked.at)}` : "Falta conferir"}</small></div></label>
+        <button type="button" class="chip ${c.failed ? "" : "off"}" data-fail="${c.id}" data-on="${c.failed ? 1 : 0}">Recusado</button></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum cliente de plano no cartão.</p>`}</div>
     <div class="card"><div class="label">Descontos a dar no cartão (${credits.length})</div>
       ${credits.length ? `<p class="note" style="margin-top:0">Cliente do cartão que ganhou desconto por indicação. O cartão cobra o valor cheio: devolva o desconto (Pix ou estorno parcial na InfinitePay) e toque em Já dei.</p><ul class="history">${credits.map((c) => `<li><div><b>${esc(c.name)}</b></div><span style="display:flex;gap:6px;align-items:center"><b>${brl(c.amount)}</b><button class="btn small ghost" data-cr="${c.uid}">Já dei</button></span></li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nenhum desconto para dar agora.</p>`}</div>
-    ${r.done ? "" : `<button class="btn block" id="ccdone">✓ Conferido</button>`}
     ${ME?.user?.recep ? "" : `<div class="card" style="margin-top:14px"><label>Dia da tarefa no mês<input id="ccday" type="number" min="1" max="28" value="${r.day}"></label><button class="btn small ghost" id="ccsave" type="button">Salvar dia</button>
-      <p class="note" style="margin:6px 0 0">A tarefa aparece no Início a partir desse dia, para você e para a recepção (se liberada), até alguém tocar em Conferido.</p></div>`}`;
-  el.querySelectorAll("[data-cs]").forEach((b) => (b.onclick = async () => { const [id, f] = b.dataset.cs.split("|"); try { await api("POST", `/admin/cartoes/${id}/status`, { failed: f === "1" }); await ownerCards(el); } catch (e) { toast(e.message); } }));
+      <p class="note" style="margin:6px 0 0">A tarefa aparece no Início a partir desse dia, para você e para a recepção (se liberada), até todos os clientes estarem conferidos.</p></div>`}`;
+  const setSt = async (id, bd) => { try { await api("POST", `/admin/cartoes/${id}/status`, bd); OWNER.cards = null; await ownerCards(el); } catch (e) { toast(e.message); } };
+  el.querySelectorAll("[data-ok]").forEach((c) => (c.onchange = () => setSt(c.dataset.ok, c.checked ? { failed: false } : { failed: false, checked: false })));
+  el.querySelectorAll("[data-fail]").forEach((b) => (b.onclick = () => setSt(b.dataset.fail, b.dataset.on === "1" ? { failed: false, checked: false } : { failed: true })));
   el.querySelectorAll("[data-cr]").forEach((b) => (b.onclick = async () => { try { await api("POST", `/admin/challenge/credit/${b.dataset.cr}`, {}); toast("Marcado como dado."); await ownerCards(el); } catch (e) { toast(e.message); } }));
-  const dn = el.querySelector("#ccdone"); if (dn) dn.onclick = async () => { try { await api("POST", "/admin/cartoes/done", {}); toast("Conferência registrada."); OWNER.cards = null; await ownerCards(el); } catch (e) { toast(e.message); } };
-  const un = el.querySelector("#ccundo"); if (un) un.onclick = async () => { try { await api("POST", "/admin/cartoes/done", { undo: true }); await ownerCards(el); } catch (e) { toast(e.message); } };
   const sv = el.querySelector("#ccsave"); if (sv) sv.onclick = async () => { try { await api("PUT", "/admin/cartoes/settings", { day: el.querySelector("#ccday").value }); toast("Salvo."); await ownerCards(el); } catch (e) { toast(e.message); } };
 }
 
@@ -459,6 +481,9 @@ function renderClient(me) {
       ${deps.filter((d) => d.plan !== "nenhum").map((d) => `<div class="row"><span>${esc(d.name.split(" ")[0])} · ${esc(d.planName)}</span><span>${brl(d.price)} ${chip(d.state)}</span></div>`).join("")}
       ${s.state === "pausado" ? `<p class="note">Com o plano pausado, você ainda pode agendar pagando o preço avulso.</p>` : ""}
       ${payBtn ? `<div class="stack" style="margin-top:12px">${payBtn}</div>` : ""}
+      ${u.plan && u.plan !== "nenhum" ? (u.planEndsAfter
+        ? `<div class="alert" style="margin:12px 0 0">Você cancelou o plano. Ele vale até <b>${esc(u.planEndsLabel)}</b> e depois os cortes são avulsos. <button type="button" class="link" data-act="planundo" style="padding:0">Quero continuar no plano</button></div>`
+        : `<button type="button" class="link-btn" data-act="plancancel">Cancelar meu plano</button>`) : ""}
     </div>
     ${fi}
     <details class="card" style="padding:12px 18px"><summary style="cursor:pointer;font-weight:600">Pagamentos da mensalidade</summary>
@@ -468,6 +493,18 @@ function renderClient(me) {
     </details>`;
   };
   CL_UI.bindHome = () => {
+    const pc = $app.querySelector("[data-act=plancancel]"), pu = $app.querySelector("[data-act=planundo]");
+    const endLbl = (c) => { const [y, m] = c.split("-").map(Number); const n = m === 12 ? [y + 1, 1] : [y, m + 1]; return `07/${String(n[1]).padStart(2, "0")}/${n[0]}`; };
+    if (pc) pc.onclick = () => {
+      const u = me.user, until = endLbl(me.status.cycle);
+      const sh = openSheet("Cancelar meu plano", `<p>Seu plano continua valendo até <b>${until}</b>. Até lá você agenda normalmente pelo plano.</p>
+        <p>A partir do dia 8 os cortes passam a ser <b>avulsos</b>${u.method === "cartao" ? " e a barbearia cancela a cobrança do seu cartão" : " e o app não cobra mais a mensalidade"}. Seus pontos e o seu histórico continuam.</p>
+        <p class="note">Mudou de ideia? Dá para desfazer aqui mesmo até lá.</p>
+        <div class="stack" style="margin-top:12px"><button class="btn block" id="pcok">Cancelar o plano</button><button class="btn ghost block" id="pcno">Voltar, quero continuar</button></div>`);
+      sh.querySelector("#pcno").onclick = () => closeSheet();
+      sh.querySelector("#pcok").onclick = async (e) => { e.target.disabled = true; try { await api("POST", "/me/plan-cancel", {}); closeSheet(); toast(`Plano cancelado. Vale até ${until}.`); go("/app", true); } catch (err) { toast(err.message); e.target.disabled = false; } };
+    };
+    if (pu) pu.onclick = async () => { try { await api("POST", "/me/plan-cancel", { undo: true }); toast("Que bom! Seu plano continua."); go("/app", true); } catch (err) { toast(err.message); } };
     const b = $app.querySelector("[data-act=pay]");
     if (b) b.onclick = async () => {
       b.disabled = true; b.textContent = "Abrindo pagamento…";
@@ -524,7 +561,7 @@ function fmtSeen(iso) {
   return days <= 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`;
 }
 
-async function loadOwner() { [OWNER.data, OWNER.metas, OWNER.leads, OWNER.cards] = await Promise.all([api("GET", "/admin/overview"), api("GET", "/admin/metas-planos").catch(() => null), api("GET", "/admin/leads").then((r) => r.leads).catch(() => []), api("GET", "/admin/cartoes").catch(() => null)]); }
+async function loadOwner() { [OWNER.data, OWNER.metas, OWNER.leads, OWNER.cards, OWNER.tasks] = await Promise.all([api("GET", "/admin/overview"), api("GET", "/admin/metas-planos").catch(() => null), api("GET", "/admin/leads").then((r) => r.leads).catch(() => []), api("GET", "/admin/cartoes").catch(() => null), api("GET", "/admin/tasks").catch(() => null)]); }
 function metaPlanosCard() {
   const m = OWNER.metas; if (!m || !m.target) return "";
   const pct = Math.min(100, Math.round((m.revenue / m.target) * 100));
@@ -536,7 +573,7 @@ function metaPlanosCard() {
 }
 
 const OWNER_MENU = [
-  ["Dia a dia", [["", "Agenda do dia"], ["ajuda", "❓ Dúvidas: como usar o painel"]]],
+  ["Dia a dia", [["", "Agenda do dia"], ["tarefas", "📋 Tarefas a concluir"], ["ajuda", "❓ Dúvidas: como usar o painel"]]],
   ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
@@ -544,7 +581,7 @@ const OWNER_MENU = [
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 // Recepção com painel: só vê o que o dono liberou (Agenda do dia, Dúvidas e Trocar meu código sempre)
-const ALWAYS = ["", "ajuda", "codigo"];
+const ALWAYS = ["", "ajuda", "codigo", "tarefas"];
 const canSec = (k) => !ME?.user?.recep || ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
 const ownerMenu = () => OWNER_MENU.map(([g, items]) => [g, items.filter(([k]) => canSec(k))]).filter(([, items]) => items.length);
 
@@ -578,6 +615,7 @@ async function renderOwner(me) {
     if (sec === "servicos") return await AG.ownerServices(el);
     if (sec === "custos") return await DD.ownerCosts(el);
     if (sec === "cartoes") return await ownerCards(el);
+    if (sec === "tarefas") return await ownerTasks(el);
     if (sec === "horario") return await AG.ownerShop(el);
     if (sec === "avaliacoes") return await DX.ownerRatings(el);
     if (sec === "pontos") return await DX.ownerPoints(el);
@@ -639,8 +677,10 @@ function ownerAlerts() {
   const cc = OWNER.cards;
   const cardTask = cc && cc.clients.length ? (cc.done
     ? (cc.due ? `<a class="alert green" style="display:block;text-decoration:none" href="/painel/cartoes" data-go>💳 Cartões de ${esc(cc.cycleLabel)} conferidos por <b>${esc((cc.done.byName || "").split(" ")[0])}</b> em ${fmtDate(cc.done.at)}</a>` : "")
-    : cc.due ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/cartoes" data-go>💳 <b>Tarefa do mês: conferir os cartões na InfinitePay</b> (${cc.clients.length} clientes de ${esc(cc.cycleLabel)}) · toque para conferir</a>` : "") : "";
-  return `${cardTask}${ld.length ? `<a class="alert green" style="display:block;text-decoration:none" href="/painel/presente" data-go>🎁 <b>${ld.length} pedido${ld.length > 1 ? "s" : ""} pelo link de indicação</b> · toque para ver</a>` : ""}${metaPlanosCard()}${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
+    : cc.due ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/cartoes" data-go>💳 <b>Tarefa do mês: conferir os cartões na InfinitePay</b> (faltam ${cc.missing ?? cc.clients.length} de ${cc.clients.length} de ${esc(cc.cycleLabel)}) · toque para conferir</a>` : "") : "";
+  const tk = OWNER.tasks?.open || [];
+  const taskLink = tk.length ? `<a class="alert" style="display:block;text-decoration:none" href="/painel/tarefas" data-go>📋 <b>${tk.length} tarefa${tk.length > 1 ? "s" : ""} a concluir</b>: ${esc(tk[0].text.slice(0, 70))}${tk[0].text.length > 70 ? "…" : ""} · toque para ver</a>` : "";
+  return `${taskLink}${cardTask}${ld.length ? `<a class="alert green" style="display:block;text-decoration:none" href="/painel/presente" data-go>🎁 <b>${ld.length} pedido${ld.length > 1 ? "s" : ""} pelo link de indicação</b> · toque para ver</a>` : ""}${metaPlanosCard()}${extra}${rf.length ? `<div class="alert red"><b>Devoluções para fazer (${rf.length})</b>
     <p style="margin:4px 0 8px;font-size:14px">O cliente cancelou a tempo e escolheu o dinheiro de volta. Faça o estorno no app da InfinitePay (ou na Conta Web) e depois toque em “Já devolvi”.</p>
     ${rf.map((r) => `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0"><span style="flex:1;min-width:160px">${esc(r.name)} · <b>${brl(r.amount)}</b> <small>(${esc(r.method === "cartao" || r.method === "credit_card" ? "cartão" : "Pix")}, ${fmtDate(r.at)})</small></span>
       ${r.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" href="${wa(r.phone, `Olá, ${r.name.split(" ")[0]}! Já fizemos a devolução de ${brl(r.amount)} do seu horário cancelado.`)}">Avisar</a>` : ""}
@@ -783,6 +823,9 @@ function clientSheet(c) {
         ${c.phone ? "" : `<div class="alert">Cadastrado sem celular. Para essa pessoa usar o app, coloque o celular abaixo.</div>`}
         <button class="btn block" data-act="access" ${c.phone ? "" : "hidden"}>${c.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>
         ${c.phone && ["a_vencer", "vence_hoje", "atrasado", "pausado"].includes(c.status.state) ? `<a class="btn ghost block" target="_blank" rel="noopener" href="${wa(c.phone, reminderText(c))}">Mandar lembrete de pagamento</a>` : ""}
+        ${c.plan && c.plan !== "nenhum" ? (c.planEndsAfter ? `<div class="alert"><b>Plano cancelado</b>${c.planCancel?.self ? " pelo cliente" : c.planCancel?.byName ? ` por ${esc(c.planCancel.byName.split(" ")[0])}` : ""}: vale até <b>${esc(c.planEndsLabel)}</b> e no dia 8 vira avulso sozinho.${c.method === "cartao" ? " Lembre de cancelar a assinatura no InfinitePay." : ""}
+            <div style="margin-top:8px"><button type="button" class="btn small ghost" data-act="planundo">Desfazer cancelamento</button></div></div>`
+          : `<button type="button" class="btn ghost block" data-act="planend">Cancelar plano no fim do mês</button>`) : ""}
       </div>` : ""}
     <form class="form" id="cf">
       ${c ? "" : `<p class="note" style="margin:0">Só nome e celular. A data de nascimento o próprio cliente preenche no primeiro acesso.</p>`}
@@ -854,6 +897,13 @@ function clientSheet(c) {
   DX.clientExtras(c, sh.querySelector("#cx"), async () => { await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); });
   DD.clientFiado(c, sh.querySelector("#cfi"), async () => { await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); });
 
+  const pe = sh.querySelector("[data-act=planend]"), pu = sh.querySelector("[data-act=planundo]");
+  const planEnd = async (b, undo) => {
+    if (!undo && b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toque de novo: o plano vale até o dia 7 e depois vira avulso"; return; }
+    try { await api("POST", `/admin/clients/${c.id}/plan-end`, { undo }); toast(undo ? "Cancelamento desfeito." : `Plano cancelado no fim do mês.${c.method === "cartao" ? " Cancele também no InfinitePay." : ""}`); await refreshOwner(); clientSheet(OWNER.data.clients.find((x) => x.id === c.id)); } catch (e) { toast(e.message); }
+  };
+  if (pe) pe.onclick = () => planEnd(pe, false);
+  if (pu) pu.onclick = () => planEnd(pu, true);
   sh.querySelector("[data-act=access]").onclick = async () => {
     try { const r = await api("POST", `/admin/clients/${c.id}/access`); accessSheet(r, c.name); }
     catch (err) { toast(err.message); }
