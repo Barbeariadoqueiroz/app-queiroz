@@ -4,7 +4,7 @@ import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar, catBar, b
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.
 let U;
-export function initDonoDinheiro(ui) { U = ui; return { ownerCosts, ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerVisits, ownerBarberCommission, clientFiado, ownerPeople }; }
+export function initDonoDinheiro(ui) { U = ui; return { ownerSummary, ownerCosts, ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerVisits, ownerBarberCommission, clientFiado, ownerPeople }; }
 
 const reais = (c) => (c / 100).toFixed(2).replace(".", ",");
 const cents = (v) => { const n = Number(String(v ?? "").replace(/\./g, "").replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -505,6 +505,48 @@ async function ownerCosts(el) {
         r = await U.api("GET", "/admin/custos"); list = r.list.map((x) => ({ ...x })); U.toast("Salvo."); draw(); }
       catch (err) { U.toast(err.message); e.currentTarget.disabled = false; }
     };
+  };
+  draw();
+}
+
+// ---------- Resumo do mês (início do Dinheiro): planos, avulsos, produtos e meta ----------
+const HIDE_KEY = "queiroz-ocultar-valores";
+async function ownerSummary(el) {
+  const r = await U.api("GET", "/admin/faturamento");
+  let hide = localStorage.getItem(HIDE_KEY) === "1";
+  const cyc = (c) => { const [y, m] = c.split("-"); return `${["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"][+m - 1]}/${y}`; };
+  const draw = () => {
+    const m = (v) => (hide ? "R$ •••••" : U.brl(v));
+    const p = r.plano, a = r.avulso, pr = r.produtos, mt = r.meta;
+    const pct = Math.min(100, mt.pct);
+    const more = Math.ceil(mt.falta / (mt.avgPlan || 11000));
+    const row = (l, v, sub = "") => `<div class="row" style="padding:7px 0"><span>${l}${sub ? `<br><small class="note" style="margin:0">${sub}</small>` : ""}</span><b>${v}</b></div>`;
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 class="page-h" style="margin:0">Resumo do mês</h2>
+        <button class="btn small ghost" id="eye" aria-label="${hide ? "Mostrar valores" : "Esconder valores"}">${hide ? "👁 Mostrar" : "🙈 Esconder"}</button></div>
+      <p class="note" style="margin:4px 0 12px">Mês do plano ${cyc(r.cycle)}: ${d2(r.from)} a ${d2(r.to)}.</p>
+      <div class="card"><div class="label">Meta de planos ${mt.label ? `· ${U.esc(mt.label)}` : ""}</div>
+        <div style="font-size:28px;font-weight:700;margin:4px 0">${String(mt.pct).replace(".", ",")}%</div>
+        <div class="bar"><i style="width:${pct}%"></i></div>
+        ${mt.falta > 0 ? `<p class="note" style="margin:6px 0 0">Faltam <b>${m(mt.falta)}</b> para ${m(mt.target)} por mês em planos (cerca de <b>${more}</b> assinante${more === 1 ? "" : "s"} a mais).</p>` : `<p class="note" style="margin:6px 0 0">Meta de ${m(mt.target)} batida! 🎉</p>`}</div>
+      <div class="card" style="margin-top:12px"><div class="label">Total do mês</div>
+        ${row("Já entrou", m(r.realizado), "planos pagos (e os que pagam fora do app) + avulsos feitos + produtos")}
+        ${row("Previsto até o dia 7", m(r.previsto), "se todos os planos pagarem e os horários marcados acontecerem")}</div>
+      <div class="card" style="margin-top:12px"><div class="label">Clientes de plano</div>
+        ${row(`Previsto (${p.subs} assinantes)`, m(p.previsto), `${p.pix} no Pix · ${p.cartao} no cartão`)}
+        ${row(`✅ Pagaram (${p.pagos})`, m(p.pagosV))}
+        ${row(`⏳ Faltam pagar (${p.faltam})`, m(p.faltamV))}
+        ${p.fora ? row(`Pagam fora do app este mês (${p.fora})`, m(p.foraV), `começam a pagar pelo app em ${cyc(p.foraDesde)} (vence 08). Contam como pagos neste mês.`) : ""}
+        ${row("Cortes do plano feitos", `${a.planoN}`)}
+        ${a.extrasV ? row("Extras pagos à parte por assinantes", m(a.extrasV)) : ""}
+</div>
+      <div class="card" style="margin-top:12px"><div class="label">Clientes avulsos (fora do plano)</div>
+        ${row(`Atendidos (${a.feitosN})`, m(a.feitosV))}
+        ${row(`Marcados até o dia 7 (${a.marcadosN})`, m(a.marcadosV))}
+        ${row("Previsto avulso", m(a.feitosV + a.marcadosV))}</div>
+      <div class="card" style="margin-top:12px"><div class="label">Produtos e bebidas</div>
+        ${row(`Vendas (${pr.n})`, m(pr.v))}</div>
+      <p class="note">Valores brutos, antes da comissão e do material. Margem e lucro em Custos de material e margem.</p>`;
+    el.querySelector("#eye").onclick = () => { hide = !hide; localStorage.setItem(HIDE_KEY, hide ? "1" : "0"); draw(); };
   };
   draw();
 }

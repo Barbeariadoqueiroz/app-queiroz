@@ -4,7 +4,7 @@ import { initAgenda } from "/agenda.js?v=27";
 import { initCliente } from "/cliente.js?v=22";
 import { initDonoExtras } from "/dono-extras.js?v=17";
 import { initBarbeiro } from "/barbeiro.js?v=16";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=20";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=21";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
 
@@ -592,7 +592,7 @@ function metaPlanosCard() {
 
 const OWNER_MENU = [
   ["Dia a dia", [["", "Agenda do dia"], ["tarefas", "📋 Tarefas a concluir"], ["ajuda", "❓ Dúvidas: como usar o painel"]]],
-  ["Dinheiro", [["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
+  ["Dinheiro", [["resumo", "Resumo do mês (faturamento e meta)"], ["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["logo", "Logo do app"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
@@ -600,7 +600,7 @@ const OWNER_MENU = [
 const ownerSection = () => location.pathname.split("/")[2] || "";
 // Recepção com painel: só vê o que o dono liberou (Agenda do dia, Dúvidas e Trocar meu código sempre)
 const ALWAYS = ["", "ajuda", "codigo", "tarefas"];
-const canSec = (k) => !ME?.user?.recep ? true : k === "logo" ? false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
+const canSec = (k) => !ME?.user?.recep ? true : k === "logo" ? false : k === "resumo" ? ME.user.recepPerms?.lucro !== false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
 const ownerMenu = () => OWNER_MENU.map(([g, items]) => [g, items.filter(([k]) => canSec(k))]).filter(([, items]) => items.length);
 
 function ownerShell(inner) {
@@ -631,6 +631,7 @@ async function renderOwner(me) {
     if (sec === "permissoes") return await AG.ownerPerms(el);
     if (sec === "vender") return await BB.sellPage(el, { user: ME.user });
     if (sec === "servicos") return await AG.ownerServices(el);
+    if (sec === "resumo") return await DD.ownerSummary(el);
     if (sec === "custos") return await DD.ownerCosts(el);
     if (sec === "cartoes") return await ownerCards(el);
     if (sec === "tarefas") return await ownerTasks(el);
