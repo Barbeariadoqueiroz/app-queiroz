@@ -1,10 +1,10 @@
-import { periodButton, bindPeriod } from "/periodo.js?v=1";
+import { periodButton, bindPeriod, shortcuts } from "/periodo.js?v=1";
 import { reciboHTML, reciboText, printRecibo, countOf, countTxt } from "/recibo.js?v=3";
 import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.
 let U;
-export function initDonoDinheiro(ui) { U = ui; return { ownerSummary, ownerCosts, ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerVisits, ownerBarberCommission, clientFiado, ownerPeople }; }
+export function initDonoDinheiro(ui) { U = ui; return { ownerDash, ownerSummary, ownerCosts, ownerPayouts, ownerProducts, ownerMoney, ownerSales, ownerVisits, ownerBarberCommission, clientFiado, ownerPeople }; }
 
 const reais = (c) => (c / 100).toFixed(2).replace(".", ",");
 const cents = (v) => { const n = Number(String(v ?? "").replace(/\./g, "").replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
@@ -547,6 +547,42 @@ async function ownerSummary(el) {
         ${row(`Vendas (${pr.n})`, m(pr.v))}</div>
       <p class="note">Valores brutos, antes da comissão e do material. Margem e lucro em Custos de material e margem.</p>`;
     el.querySelector("#eye").onclick = () => { hide = !hide; localStorage.setItem(HIDE_KEY, hide ? "1" : "0"); draw(); };
+  };
+  draw();
+}
+
+// ---------- Início do dono: resumo grande do período (padrão: hoje) ----------
+async function ownerDash(box) {
+  const t = todayISO();
+  const st = box.__st || (box.__st = { from: t, to: t });
+  let hide = localStorage.getItem(HIDE_KEY) === "1";
+  box.innerHTML = `<div class="card"><div class="loading">Carregando o resumo…</div></div>`;
+  let r; try { r = await U.api("GET", `/admin/resumo?from=${st.from}&to=${st.to}`); } catch (e) { box.innerHTML = `<div class="alert red">${U.esc(e.message)}</div>`; return; }
+  const draw = () => {
+    const m = (v) => (v === undefined ? "" : hide ? "R$ •••" : U.brl(v));
+    const label = st.from === st.to ? (st.from === t ? "Hoje" : d2(st.from)) : `${d2(st.from).slice(0, 5)} a ${d2(st.to).slice(0, 5)}`;
+    const tile = (n, l, v, go) => `<a class="tile" href="${go}" data-go style="text-decoration:none;color:inherit"><b>${n}</b><span>${l}</span>${r.money ? `<small class="note" style="margin:2px 0 0;display:block">${m(v)}</small>` : ""}</a>`;
+    box.innerHTML = `<div class="card" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div><div class="label">Resumo · ${U.esc(label)}</div>
+        ${r.money ? `<div style="font-family:var(--serif);font-size:34px;font-weight:700;line-height:1.1;margin:4px 0">${m(r.total)}</div><p class="note" style="margin:0">entrou no período: avulsos, extras, produtos e mensalidades pagas</p>` : ""}</div>
+        ${r.money ? `<button class="btn small ghost" id="dEye">${hide ? "👁" : "🙈"}</button>` : ""}</div>
+      <div class="toolbar" style="margin:10px 0">${[["Hoje", t, t], ...shortcuts(t).slice(0, 3)].map(([l, f, tt]) => `<button class="chip ${st.from === f && st.to === tt ? "" : "off"}" data-pf="${f}" data-pt="${tt}">${l}</button>`).join("")}</div>
+      ${periodButton(st.from, st.to, "dPer")}
+      <div class="tiles" style="margin:12px 0 0">
+        ${tile(r.plano.n, "cortes do plano feitos", undefined, "/painel/atendimentos")}
+        ${tile(r.avulso.n, "avulsos feitos", r.avulso.v, "/painel/atendimentos")}
+        ${tile(r.extras.n, "serviços extras", r.extras.v, "/painel/atendimentos")}
+        ${tile(r.produtos.n, "produtos vendidos", r.produtos.v, "/painel/vendas")}
+        ${tile(r.mensalidades.n, "mensalidades pagas", r.mensalidades.v, "/painel/clientes")}
+        ${tile(r.marcados, "ainda marcados", undefined, "#agenda")}
+      </div>
+      ${r.faltas ? `<p class="note" style="margin:8px 0 0">${r.faltas} falta${r.faltas === 1 ? "" : "s"} no período.</p>` : ""}
+    </div>`;
+    box.querySelectorAll("[data-pf]").forEach((b) => (b.onclick = () => { st.from = b.dataset.pf; st.to = b.dataset.pt; ownerDash(box); }));
+    bindPeriod(box, "dPer", () => st, (f, tt) => { st.from = f; st.to = tt; ownerDash(box); });
+    const eye = box.querySelector("#dEye"); if (eye) eye.onclick = () => { hide = !hide; localStorage.setItem(HIDE_KEY, hide ? "1" : "0"); draw(); };
+    const ag = box.querySelector('[href="#agenda"]'); if (ag) ag.onclick = (e) => { e.preventDefault(); box.nextElementSibling?.scrollIntoView({ behavior: "smooth" }); };
   };
   draw();
 }

@@ -663,7 +663,11 @@ async function renderOwner(me) {
   const el = document.getElementById("om");
   if (!canSec(sec)) { el.innerHTML = `<div class="empty">O dono não liberou esta tela para a recepção.</div>`; return; }
   try {
-    if (sec === "") return await AG.ownerAgenda(el, ownerAlerts());
+    if (sec === "") {
+      el.innerHTML = `<div id="dash"></div><div id="agw"></div>`;
+      DD.ownerDash(el.querySelector("#dash"));
+      return await AG.ownerAgenda(el.querySelector("#agw"), ownerAlerts());
+    }
     if (sec === "equipe") return await AG.ownerTeam(el);
     if (sec === "permissoes") return await AG.ownerPerms(el);
     if (sec === "vender") return await BB.sellPage(el, { user: ME.user });
