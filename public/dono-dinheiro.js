@@ -1,5 +1,5 @@
 import { periodButton, bindPeriod } from "/periodo.js?v=1";
-import { reciboHTML, reciboText, printRecibo, countOf, countTxt } from "/recibo.js?v=1";
+import { reciboHTML, reciboText, printRecibo, countOf, countTxt } from "/recibo.js?v=2";
 import { photoBox, bindPhotoBoxes, sortProducts, sortBar, bindSortBar, catBar, byCat, bindCatBar } from "/fotos.js?v=3";
 // Telas do dono: pagamentos aos barbeiros (acerto e vales), produtos e estoque, comissão e metas,
 // vendas, fiado na ficha do cliente, aniversariantes e possíveis duplicados.

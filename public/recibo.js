@@ -51,10 +51,10 @@ const pct = (l) => (l.base ? `${((l.amount * 100) / l.base).toFixed(1).replace("
 /** Recibo em HTML (mesmo jeito do recibo do Minha Agenda, com a quantidade de atendimentos no resumo). */
 export function reciboHTML(p) {
   const c = countOf(p);
-  const td = "padding:5px 4px;border-bottom:1px solid var(--line, #ddd);vertical-align:top";
+  const td = "padding:5px 3px;font-size:12px;border-bottom:1px solid var(--line, #ddd);vertical-align:top";
   const r2 = (a, b, bold = false) => `<tr><td style="${td};text-align:right;color:var(--muted, #555)">${bold ? `<b style="color:var(--ink, #000)">${a}</b>` : a}</td><td style="${td};text-align:right;white-space:nowrap">${bold ? `<b>${b}</b>` : b}</td></tr>`;
-  return `<div class="recibo" style="font-size:13px;max-width:100%;overflow-x:auto">
-    <div style="text-align:center;margin-bottom:8px"><b style="font-size:15px">Barbearia do Queiroz</b><br>Recibo de comissão</div>
+  return `<div class="recibo" style="font-size:13px;max-width:100%;overflow-x:auto;background:#fff;color:#111;--ink:#111;--muted:#555;--line:#ddd;border-radius:10px;padding:12px 8px">
+    <div style="text-align:center;margin-bottom:10px"><img src="/img/logo-recibo.png" alt="Barbearia do Queiroz" style="width:130px;height:auto;display:block;margin:0 auto 4px"><b style="font-size:15px;letter-spacing:.5px">RECIBO DE COMISSÃO</b></div>
     <div>Barbeiro: <b>${esc(p.barberName || "")}</b></div>
     <div>Período: ${d3(p.from)} a ${d3(p.to)} · Pago em ${d3(p.paidAt)} (${PAYN[p.method] || p.method})</div>
     ${p.lines ? groups(p).map((g) => `<div style="font-weight:600;margin:12px 0 2px">${g.title}</div>
@@ -79,7 +79,7 @@ export function reciboHTML(p) {
 /** Abre o recibo numa janela pronta para imprimir ou salvar em PDF. */
 export function printRecibo(p) {
   const w = window.open("", "_blank"); if (!w) return false;
-  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recibo ${esc(p.barberName || "")} ${d3(p.paidAt)}</title>
+  w.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Recibo ${esc(p.barberName || "")} ${d3(p.paidAt)}</title><base href="${location.origin}/">
     <style>body{font-family:Inter,system-ui,sans-serif;color:#000;background:#fff;max-width:760px;margin:20px auto;padding:0 12px}small{color:#555}</style></head><body>${reciboHTML(p)}<script>setTimeout(()=>print(),300)<\/script></body></html>`);
   w.document.close(); return true;
 }
