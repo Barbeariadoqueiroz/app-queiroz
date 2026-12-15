@@ -372,3 +372,6 @@ fieldset.svc small { color: var(--muted); margin-left: auto; }
 .per-d.edge { background: var(--ink); color: var(--bg); border-radius: 999px; }
 .noinvert { filter: none !important; }
 .logo-dark { filter: none !important; background: var(--logo-dark-bg, transparent); border-radius: 10px; padding: 3px; }
+.tile-dark { background: var(--ink, #111); color: var(--bg, #fff) !important; border-color: var(--ink, #111); }
+.tile-dark span { color: inherit; opacity: .8; }
+@media (min-width: 720px) { .dash-tiles { grid-template-columns: repeat(4, 1fr); } }

@@ -562,33 +562,30 @@ async function ownerDash(box) {
     const m = (v) => (v === undefined ? "" : hide ? "R$ •••" : U.brl(v));
     const label = st.from === st.to ? (st.from === t ? "Hoje" : d2(st.from)) : `${d2(st.from).slice(0, 5)} a ${d2(st.to).slice(0, 5)}`;
     const tile = (n, l, v, go) => `<a class="tile" href="${go}" data-go style="text-decoration:none;color:inherit"><b>${n}</b><span>${l}</span>${r.money && v !== undefined ? `<small class="note" style="margin:2px 0 0;display:block">${m(v)}</small>` : ""}</a>`;
-    const row = (l, v, strong = false) => `<div class="row" style="padding:6px 0"><span>${l}</span>${strong ? `<b>${v}</b>` : `<span>${v}</span>`}</div>`;
+    const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+    const sq = (big, l, go, dark = false) => `<a class="tile${dark ? " tile-dark" : ""}" ${go ? `href="${go}" data-go` : ""} style="text-decoration:none;color:inherit;cursor:${go ? "pointer" : "default"}"><b style="font-size:22px">${big}</b><span>${l}</span></a>`;
+    const tiles = r.money ? [
+      sq(m(r.total), "Faturamento total", "", true),
+      sq(m(r.mensalidades.v), `Plano · ${pl(r.mensalidades.n, "mensalidade")} · ${pl(r.plano.n, "corte")} feito${r.plano.n === 1 ? "" : "s"}`, "/painel/clientes"),
+      sq(m(r.avulso.v), `Avulso · ${pl(r.avulso.n, "atendimento")}`, "/painel/atendimentos"),
+      sq(m(r.extras.v), `Extras · ${pl(r.extras.n, "serviço")}`, "/painel/atendimentos"),
+      sq(m(r.produtos.v), `Produtos · ${r.produtos.n} vendido${r.produtos.n === 1 ? "" : "s"}`, "/painel/vendas"),
+      sq(m(r.geladeira.v), `Geladeira · ${r.geladeira.n} vendida${r.geladeira.n === 1 ? "" : "s"}`, "/painel/vendas"),
+      ...(r.sobra !== undefined ? [sq(r.comissoes ? `− ${m(r.comissoes)}` : m(0), "Comissões da equipe", "/painel/pagar"), sq(m(r.sobra), "Sobra depois das comissões", "", true)] : [sq(r.marcados, "ainda marcados", "#agenda")]),
+    ] : [
+      sq(r.plano.n, "cortes do plano feitos", "/painel/atendimentos"), sq(r.avulso.n, "avulsos feitos", "/painel/atendimentos"),
+      sq(r.extras.n, "serviços extras", "/painel/atendimentos"), sq(r.produtos.n, "produtos vendidos", "/painel/vendas"),
+      sq(r.geladeira.n, "bebidas da geladeira", "/painel/vendas"), sq(r.mensalidades.n, "mensalidades pagas", "/painel/clientes"),
+      sq(r.marcados, "ainda marcados", "#agenda"),
+    ];
     box.innerHTML = `<div class="card" style="margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-        <div><div class="label">Resumo · ${U.esc(label)}</div>
-        ${r.money ? `<div style="font-family:var(--serif);font-size:34px;font-weight:700;line-height:1.1;margin:4px 0">${m(r.total)}</div><p class="note" style="margin:0">faturamento total do período</p>` : ""}</div>
-        ${r.money ? `<button class="btn small ghost" id="dEye">${hide ? "👁" : "🙈"}</button>` : ""}</div>
+        <div class="label">Resumo · ${U.esc(label)}</div>
+        ${r.money ? `<button class="btn small ghost" id="dEye">${hide ? "👁 Mostrar" : "🙈 Esconder"}</button>` : ""}</div>
       <div class="toolbar" style="margin:10px 0">${[["Hoje", t, t], ...shortcuts(t).slice(0, 3)].map(([l, f, tt]) => `<button class="chip ${st.from === f && st.to === tt ? "" : "off"}" data-pf="${f}" data-pt="${tt}">${l}</button>`).join("")}</div>
       ${periodButton(st.from, st.to, "dPer")}
-      ${r.money ? `<div style="margin-top:10px">
-        ${row(`Plano <small class="muted">(${r.mensalidades.n} mensalidade${r.mensalidades.n === 1 ? "" : "s"} paga${r.mensalidades.n === 1 ? "" : "s"})</small>`, m(r.mensalidades.v))}
-        ${row(`Avulso <small class="muted">(${r.avulso.n})</small>`, m(r.avulso.v))}
-        ${row(`Extras <small class="muted">(${r.extras.n})</small>`, m(r.extras.v))}
-        ${row(`Produtos <small class="muted">(${r.produtos.n})</small>`, m(r.produtos.v))}
-        ${row(`Geladeira <small class="muted">(${r.geladeira.n})</small>`, m(r.geladeira.v))}
-        ${row("<b>Total</b>", m(r.total), true)}
-        ${r.sobra !== undefined ? `${row("Comissões da equipe", r.comissoes ? `− ${m(r.comissoes)}` : m(0))}
-        ${row("<b>Sobra depois das comissões</b>", m(r.sobra), true)}` : ""}
-      </div>` : ""}
-      <div class="tiles" style="margin:12px 0 0">
-        ${tile(r.plano.n, "cortes do plano feitos", undefined, "/painel/atendimentos")}
-        ${tile(r.avulso.n, "avulsos feitos", undefined, "/painel/atendimentos")}
-        ${tile(r.extras.n, "serviços extras", undefined, "/painel/atendimentos")}
-        ${tile(r.produtos.n + r.geladeira.n, "produtos e bebidas", undefined, "/painel/vendas")}
-        ${tile(r.mensalidades.n, "mensalidades pagas", undefined, "/painel/clientes")}
-        ${tile(r.marcados, "ainda marcados", undefined, "#agenda")}
-      </div>
-      ${r.faltas ? `<p class="note" style="margin:8px 0 0">${r.faltas} falta${r.faltas === 1 ? "" : "s"} no período.</p>` : ""}
+      <div class="tiles dash-tiles" style="margin:12px 0 0">${tiles.join("")}</div>
+      ${r.faltas ? `<p class="note" style="margin:8px 0 0">${pl(r.faltas, "falta")} no período.</p>` : ""}
     </div>`;
     box.querySelectorAll("[data-pf]").forEach((b) => (b.onclick = () => { st.from = b.dataset.pf; st.to = b.dataset.pt; ownerDash(box); }));
     bindPeriod(box, "dPer", () => st, (f, tt) => { st.from = f; st.to = tt; ownerDash(box); });
