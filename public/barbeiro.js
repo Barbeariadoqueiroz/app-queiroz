@@ -13,7 +13,7 @@ async function sellPage(el, me, buyerPre = null, onDone = null, preCart = null, 
   const perms = owner ? {} : ((await U.api("GET", "/agenda/info").catch(() => ({}))).perms || {});
   // dono escolhe quem vendeu: um barbeiro (comissão para ele) ou a barbearia (sem comissão)
   const team = owner ? (await U.api("GET", "/admin/team").catch(() => ({ team: [] }))).team.filter((t) => t.active !== false && (t.role === "barbeiro" || t.barber !== false)) : [];
-  const st = { seller: owner ? (preSeller || "casa") : null, cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: buyerPre?.payPlan ? "fiado" : "agora", method: "pix", fiado: null, cat: "todas" };
+  const st = { seller: owner ? (preSeller || (U.me().recep ? U.me().id : "casa")) : null, cart: { ...(preCart || {}) }, buyer: buyerPre, mode: buyerPre ? "cliente" : null, pay: buyerPre?.payPlan ? "fiado" : "agora", method: "pix", fiado: null, cat: "todas" };
   // cliente na cadeira agora (se houver)
   if (!buyerPre) {
     try {

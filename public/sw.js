@@ -1,6 +1,6 @@
 // Service worker simples: guarda a "casca" do app para abrir rápido. Nunca guarda /api.
-const CACHE = "queiroz-v66";
-const SHELL = ["/", "/style.css?v=10", "/app.js?v=61", "/agenda.js?v=25", "/cliente.js?v=21", "/historico.js?v=2", "/avisos.js?v=3", "/dono-extras.js?v=14", "/barbeiro.js?v=12", "/dono-dinheiro.js?v=17", "/fotos.js?v=3", "/dono-avisos.js?v=9", "/messages.js?v=8", "/img/logo.png", "/img/icon-192.png", "/manifest.webmanifest"];
+const CACHE = "queiroz-v67";
+const SHELL = ["/", "/style.css?v=10", "/app.js?v=62", "/agenda.js?v=26", "/cliente.js?v=21", "/historico.js?v=2", "/avisos.js?v=3", "/dono-extras.js?v=15", "/barbeiro.js?v=13", "/dono-dinheiro.js?v=17", "/fotos.js?v=3", "/dono-avisos.js?v=9", "/messages.js?v=8", "/img/logo.png", "/img/icon-192.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

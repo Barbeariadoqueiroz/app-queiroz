@@ -1,9 +1,9 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=8";
-import { initAgenda } from "/agenda.js?v=25";
+import { initAgenda } from "/agenda.js?v=26";
 import { initCliente } from "/cliente.js?v=21";
-import { initDonoExtras } from "/dono-extras.js?v=14";
-import { initBarbeiro } from "/barbeiro.js?v=12";
+import { initDonoExtras } from "/dono-extras.js?v=15";
+import { initBarbeiro } from "/barbeiro.js?v=13";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=17";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
@@ -504,13 +504,17 @@ const OWNER_MENU = [
   ["Ajustes", [["servicos", "Serviços e preços"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
+// Recepção com painel: só vê o que o dono liberou (Agenda do dia, Dúvidas e Trocar meu código sempre)
+const ALWAYS = ["", "ajuda", "codigo"];
+const canSec = (k) => !ME?.user?.recep || ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
+const ownerMenu = () => OWNER_MENU.map(([g, items]) => [g, items.filter(([k]) => canSec(k))]).filter(([, items]) => items.length);
 
 function ownerShell(inner) {
   const sec = ownerSection();
   const d = OWNER.data;
-  return `<header class="top"><button class="menu-btn" data-act="menu" aria-label="Abrir menu">☰</button><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>Painel do dono${d ? ` · hoje ${esc(d.today)}` : ""}</span></div>${themeButton()}<button data-act="logout">Sair</button></header>
+  return `<header class="top"><button class="menu-btn" data-act="menu" aria-label="Abrir menu">☰</button><img src="/img/logo.png" alt=""><div class="t"><b>Barbearia do Queiroz</b><span>${ME?.user?.recep ? `Recepção · ${esc((ME.user.name || "").split(" ")[0])}` : "Painel do dono"}${d ? ` · hoje ${esc(d.today)}` : ""}</span></div>${themeButton()}<button data-act="logout">Sair</button></header>
   <div class="owner-layout"><nav class="side" id="side" aria-label="Menu do dono"><div class="side-in">
-    ${OWNER_MENU.map(([g, items]) => `<div class="side-g">${esc(g)}</div>${items.map(([k, label]) => `<a href="/painel${k ? "/" + k : ""}" data-go class="${sec === k ? "on" : ""}">${esc(label)}</a>`).join("")}`).join("")}
+    ${ownerMenu().map(([g, items]) => `<div class="side-g">${esc(g)}</div>${items.map(([k, label]) => `<a href="/painel${k ? "/" + k : ""}" data-go class="${sec === k ? "on" : ""}">${esc(label)}</a>`).join("")}`).join("")}
   </div></nav><div class="side-bg" data-act="menu-close"></div>
   <div class="owner-main" id="om">${inner}</div></div>`;
 }
@@ -523,9 +527,10 @@ async function renderOwner(me) {
   if (me) OWNER.me = me.user;
   await loadOwner();
   const sec = ownerSection();
-  if (sec === "clientes") return drawOwner();
+  if (sec === "clientes" && canSec("clientes")) return drawOwner();
   $app.innerHTML = ownerShell(`<div class="loading" style="padding:20vh 0">Carregando…</div>`);
   const el = document.getElementById("om");
+  if (!canSec(sec)) { el.innerHTML = `<div class="empty">O dono não liberou esta tela para a recepção.</div>`; return; }
   try {
     if (sec === "") return await AG.ownerAgenda(el, ownerAlerts());
     if (sec === "equipe") return await AG.ownerTeam(el);
@@ -540,7 +545,7 @@ async function renderOwner(me) {
     if (sec === "desafio") return await DX.ownerChallenge(el);
     if (sec === "presente") return await DX.ownerGift(el);
     if (sec === "duvidas") return await DX.ownerFaq(el);
-    if (sec === "ajuda") { await faqPage((x) => x, el); el.insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:12px">Para mudar estas perguntas: <a href="/painel/duvidas" data-go>Ajustes › Dúvidas</a>.</p>`); return; }
+    if (sec === "ajuda") { await faqPage((x) => x, el); if (canSec("duvidas")) el.insertAdjacentHTML("beforeend", `<p class="note" style="margin-top:12px">Para mudar estas perguntas: <a href="/painel/duvidas" data-go>Ajustes › Dúvidas</a>.</p>`); return; }
     if (sec === "termos") return await DX.ownerTerms(el);
     if (sec === "pagar") return await DD.ownerPayouts(el);
     if (sec === "vendas") return await DD.ownerSales(el);
@@ -554,7 +559,7 @@ async function renderOwner(me) {
     if (sec === "pessoas") return DD.ownerPeople(el, OWNER.data, (id) => { const c = OWNER.data.clients.find((x) => x.id === id); if (c) clientSheet(c); });
     if (sec === "mensagens") {
       el.innerHTML = `<h2 class="page-h">Mensagens</h2><p class="note">Textos do WhatsApp e dos avisos, com os códigos {cliente}, {valor} e outros.</p><button class="btn" id="msgs">Editar mensagens</button>
-        <h3 style="margin:24px 0 8px">Segurança</h3><p class="note">Seus códigos de recuperação: ${OWNER.data.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>`;
+        ${ME?.user?.recep ? "" : `<h3 style="margin:24px 0 8px">Segurança</h3><p class="note">Seus códigos de recuperação: ${OWNER.data.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>`}`;
       el.querySelector("#msgs").onclick = messagesSheet;
       bindNewRecovery(el);
       return;

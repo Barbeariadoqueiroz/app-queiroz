@@ -146,10 +146,11 @@ async function ownerFaq(el) {
   const draw = () => {
     el.innerHTML = `<h2 class="page-h">Dúvidas (perguntas frequentes)</h2>
       <p class="note" style="margin-top:0">Aparecem no botão “?” do topo do app. No fim tem o botão “Falar no WhatsApp”.</p>
-      <div class="chips-pick" style="margin-bottom:10px">${[["cliente", "App do cliente"], ["barbeiro", "App do barbeiro"], ["dono", "Seu app (dono)"]].map(([k, l]) => `<button type="button" class="chip ${FAQ_TAB === k ? "" : "off"}" data-ft="${k}">${l}</button>`).join("")}</div>
+      <div class="chips-pick" style="margin-bottom:10px">${[["cliente", "App do cliente"], ["barbeiro", "App do barbeiro"], ["recepcao", "Recepção"], ["dono", "Seu app (dono)"]].map(([k, l]) => `<button type="button" class="chip ${FAQ_TAB === k ? "" : "off"}" data-ft="${k}">${l}</button>`).join("")}</div>
       ${list.map((x, i) => `<div class="card form" data-i="${i}">
         <label>Pergunta<input data-q value="${U.esc(x.q)}"></label>
         <label>Resposta<textarea data-a style="min-height:90px">${U.esc(x.a)}</textarea></label>
+        ${x.perm ? `<p class="note" style="margin:0">Só aparece se a área “${U.esc(x.perm)}” estiver liberada para a recepção.</p>` : ""}
         <div style="display:flex;gap:6px"><button type="button" class="btn small ghost" data-up ${i ? "" : "disabled"}>↑ Subir</button><button type="button" class="btn small ghost" data-down ${i < list.length - 1 ? "" : "disabled"}>↓ Descer</button><button type="button" class="btn small ghost" data-del style="margin-left:auto">Apagar</button></div></div>`).join("")}
       <button type="button" class="btn block ghost" id="fadd">+ Nova pergunta</button>
       <button type="button" class="btn block" id="fsave" style="margin-top:8px">Salvar</button>

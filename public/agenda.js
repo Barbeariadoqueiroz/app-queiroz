@@ -551,30 +551,37 @@ async function ownerTeam(el) {
   clearInterval(S.timer); S.mount = null;
   const draw = async () => {
     const r = await U.api("GET", "/admin/team");
+    TEAM_META = { isRecep: !!r.isRecep, permList: r.recepPermList || [] };
     el.innerHTML = `<h2 class="page-h">Barbeiros e horários</h2>
-      <div class="card"><label class="check"><input type="checkbox" id="ownerB" ${r.ownerBarber ? "checked" : ""}> <b>Eu também atendo</b></label>
-        <p class="note" style="margin:4px 0 0">Ligado, você aparece na agenda como barbeiro, com o seu próprio horário.</p></div>
-      <div class="toolbar"><button class="btn small" id="newB">+ Novo barbeiro</button><button class="btn small ghost" id="newR">+ Recepção (só vendas)</button><button class="btn small ghost" id="blkT">Fechar um horário (igreja, folga…)</button></div>
+      ${r.isRecep ? "" : `<div class="card"><label class="check"><input type="checkbox" id="ownerB" ${r.ownerBarber ? "checked" : ""}> <b>Eu também atendo</b></label>
+        <p class="note" style="margin:4px 0 0">Ligado, você aparece na agenda como barbeiro, com o seu próprio horário.</p></div>`}
+      <div class="toolbar"><button class="btn small" id="newB">+ Novo barbeiro</button>${r.isRecep ? "" : `<button class="btn small ghost" id="newR">+ Recepção</button>`}<button class="btn small ghost" id="blkT">Fechar um horário (igreja, folga…)</button></div>
       <div class="list">${r.team.length ? r.team.map((b) => `<button class="item" data-b="${b.id}"><div class="who"><b>${U.esc(b.name)}${b.role === "dono" ? " (você)" : ""}</b>
-        <small>${b.salesOnly ? `Recepção: só vendas e comissão${b.phoneLabel ? ` · ${U.esc(b.phoneLabel)}` : ""}` : `${U.esc(b.phoneLabel)} · ${[1, 2, 3, 4, 5, 6, 0].filter((d) => b.hours[d]).map((d) => WD3[d]).join(", ") || "sem dias"}${b.role === "barbeiro" && !b.hasPin ? " · ainda não entrou no app" : ""}`}</small></div>
+        <small>${b.salesOnly ? `${b.panel ? "Recepção com painel" : "Recepção: só vendas e comissão"}${b.phoneLabel ? ` · ${U.esc(b.phoneLabel)}` : ""}` : `${U.esc(b.phoneLabel)} · ${[1, 2, 3, 4, 5, 6, 0].filter((d) => b.hours[d]).map((d) => WD3[d]).join(", ") || "sem dias"}${b.role === "barbeiro" && !b.hasPin ? " · ainda não entrou no app" : ""}`}</small></div>
         ${b.active ? "" : `<span class="chip off">Desativado</span>`}</button>`).join("") : `<div class="empty">Nenhum barbeiro cadastrado.</div>`}</div>
       <p class="note">O barbeiro entra com o celular e um código de 4 números, pelo link que você manda no WhatsApp. Ele vê só a agenda dele; nada de faturamento.</p>`;
     el.querySelector("#blkT").onclick = async () => { await loadInfo(true); if (!S.info.barbers.length) return U.toast("Cadastre um barbeiro primeiro."); blockSheet(async () => {}, { ownerMode: true }); };
-    el.querySelector("#ownerB").onchange = async (e) => { try { await U.api("POST", "/admin/team/me", { barber: e.target.checked }); U.toast("Salvo."); draw(); } catch (err) { U.toast(err.message); } };
+    if (el.querySelector("#ownerB")) el.querySelector("#ownerB").onchange = async (e) => { try { await U.api("POST", "/admin/team/me", { barber: e.target.checked }); U.toast("Salvo."); draw(); } catch (err) { U.toast(err.message); } };
     el.querySelector("#newB").onclick = () => barberSheet(null, draw);
-    el.querySelector("#newR").onclick = () => barberSheet({ salesOnly: true, isNew: true, hours: {} }, draw);
+    if (el.querySelector("#newR")) el.querySelector("#newR").onclick = () => barberSheet({ salesOnly: true, isNew: true, hours: {} }, draw);
     el.querySelectorAll("[data-b]").forEach((b) => (b.onclick = () => barberSheet(r.team.find((x) => x.id === b.dataset.b), draw)));
   };
   await draw();
 }
 
+let TEAM_META = { isRecep: false, permList: [] };
 function barberSheet(b, after) {
   const so = !!b?.salesOnly;
   if (b?.isNew) b = null;
   const isOwner = b?.role === "dono";
   const sh = U.openSheet(b ? b.name : so ? "Recepção" : "Novo barbeiro", `<form class="form" id="tf">
+    ${so && !TEAM_META.isRecep ? `<div class="card" style="margin:0 0 10px"><label class="check"><input type="checkbox" name="panel" ${b?.panel ? "checked" : ""}> <b>Entra no painel (login próprio)</b></label>
+      <p class="note" style="margin:4px 0 0">Ligado, a recepção entra com o próprio celular e código de 4 números e vê as telas do painel que você liberar abaixo. As vendas dele já saem com o nome dele em "Quem vendeu". Ele nunca mexe nas próprias permissões nem no seu código.</p>
+      <div id="pperms" ${b?.panel ? "" : "hidden"} style="margin-top:8px"><div class="label-s">O que ele pode ver e fazer</div>
+        ${TEAM_META.permList.map(([k, label]) => `<label class="check"><input type="checkbox" data-pp="${k}" ${b?.panelPerms ? (b.panelPerms[k] !== false ? "checked" : "") : "checked"}> ${U.esc(label)}</label>`).join("")}
+        <p class="note">A Agenda do dia, as Dúvidas e o Trocar meu código ficam sempre liberados.</p></div></div>` : ""}
     ${so ? `<p class="note" style="margin-top:0">Recepção não aparece na agenda nem para o cliente. Serve para escolher em "Quem vendeu" na venda (com o seu login) e para a comissão dela entrar em Pagar barbeiros. Comissão por produto: a mesma de cada produto.</p>` : ""}
-    ${b && !isOwner && !so ? `<button type="button" class="btn block" id="acc">${b.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>` : ""}
+    ${b && !isOwner && (!so || b.panel) ? `<button type="button" class="btn block" id="acc">${b.hasPin ? "Mandar link para trocar o código" : "Mandar link de acesso"}</button>` : ""}
     <label>Nome<input name="name" value="${U.esc(b?.name || "")}" required></label>
     ${isOwner ? "" : `<label>Celular (WhatsApp)${so ? ` <span class="hint">opcional</span>` : ""}<input name="phone" type="tel" inputmode="tel" value="${U.esc(b?.phoneLabel || "")}" placeholder="(21) 99999-9999" ${so ? "" : "required"}></label>`}
     ${so ? "" : `<div><div class="label-s">Dias e horário de trabalho</div>${hoursEditor(b?.hours || defaultHours())}</div>`}
@@ -583,6 +590,7 @@ function barberSheet(b, after) {
     <button class="btn block" type="submit">${b ? "Salvar" : so ? "Cadastrar recepção" : "Cadastrar barbeiro"}</button></form>`);
   const f = sh.querySelector("#tf");
   if (!so) bindHours(f);
+  if (f.panel) f.panel.onchange = () => (sh.querySelector("#pperms").hidden = !f.panel.checked);
   if (f.phone) f.phone.oninput = () => (f.phone.value = U.maskPhone(f.phone.value));
   const acc = sh.querySelector("#acc");
   if (acc) acc.onclick = async () => {
@@ -592,12 +600,17 @@ function barberSheet(b, after) {
   f.onsubmit = async (e) => {
     e.preventDefault();
     const body = so ? { name: f.name.value, salesOnly: true } : { name: f.name.value, hours: readHours(f) };
+    if (f.panel) {
+      if (f.panel.checked && !String(f.phone?.value || "").trim()) return U.toast("Para entrar no painel, coloque o celular.");
+      body.panel = f.panel.checked;
+      body.panelPerms = Object.fromEntries([...f.querySelectorAll("[data-pp]")].map((x) => [x.dataset.pp, x.checked]));
+    }
     if (f.phone) body.phone = f.phone.value;
     if (f.order) body.order = f.order.value;
     if (f.active) body.active = f.active.checked;
     try {
       if (b) await U.api("PUT", `/admin/team/${b.id}`, body);
-      else { const r = await U.api("POST", "/admin/team", body); if (so) { U.toast("Recepção cadastrada."); U.closeSheet(); return after(); } U.toast("Cadastrado. Agora mande o acesso."); await after(); return barberSheet(r.barber, after); }
+      else { const r = await U.api("POST", "/admin/team", body); if (so && !body.panel) { U.toast("Recepção cadastrada."); U.closeSheet(); return after(); } U.toast("Cadastrado. Agora mande o acesso."); await after(); return barberSheet(r.barber, after); }
       U.toast("Salvo."); U.closeSheet(); after();
     } catch (err) { U.toast(err.message); }
   };
