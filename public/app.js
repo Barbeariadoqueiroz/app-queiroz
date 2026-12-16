@@ -1,8 +1,8 @@
 // App da Barbearia do Queiroz — PWA sem build (JS puro).
 import { CODES, TEMPLATES, SETTINGS, MAX_TEXT, fill, exampleVars, defaults as messageDefaults } from "/messages.js?v=9";
-import { initAgenda } from "/agenda.js?v=28";
-import { initCliente } from "/cliente.js?v=23";
-import { initDonoExtras } from "/dono-extras.js?v=18";
+import { initAgenda } from "/agenda.js?v=29";
+import { initCliente } from "/cliente.js?v=24";
+import { initDonoExtras } from "/dono-extras.js?v=19";
 import { initBarbeiro } from "/barbeiro.js?v=16";
 import { initDonoDinheiro } from "/dono-dinheiro.js?v=22";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
@@ -67,7 +67,7 @@ async function api(method, path, body) {
   let data = {};
   try { data = await res.json(); } catch {}
   if (res.status === 410 && data.moved) showMoved(data.moved);
-  if (!res.ok) { const e = new Error(data.error || "Algo deu errado. Tente de novo."); e.status = res.status; throw e; }
+  if (!res.ok) { const e = new Error(data.error || "Algo deu errado. Tente de novo."); e.status = res.status; if (data.moved) e.moved = data.moved; throw e; }
   return data;
 }
 
@@ -75,11 +75,12 @@ async function api(method, path, body) {
 function showMoved(url) {
   const safe = /^https:\/\//.test(url) ? url : "/";
   document.getElementById("sheet-root").innerHTML = "";
-  document.getElementById("app").innerHTML = `<section class="center" style="min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;text-align:center">
-    <img src="/img/logo.png" alt="" style="width:120px;filter:var(--logo-filter,none)"><h1 style="margin:0">O app mudou de endereço</h1>
-    <p class="sub" style="max-width:340px">Esta era a versão de teste. Agora a Barbearia do Queiroz está no app novo: entre com o mesmo celular e o mesmo código. Seus pontos e seu plano já estão lá.</p>
-    <a class="btn block" style="max-width:340px" href="${esc(safe)}">Abrir o app novo</a>
-    <p class="note" style="max-width:340px">Depois de abrir, adicione o app novo à tela de início e apague este.</p></section>`;
+  document.getElementById("app").innerHTML = `<section class="hero">
+    <img src="${logoSrc()}"${logoCls()} alt="Barbearia do Queiroz">
+    <h1>O app mudou de endereço</h1>
+    <p class="sub">Esta era a versão de teste. Agora a Barbearia do Queiroz está no app novo: entre com o mesmo celular e o mesmo código. Seus pontos e seu plano já estão lá.</p>
+    <div style="width:100%;max-width:360px"><a class="btn block" href="${esc(safe)}">Abrir o app novo</a>
+    <p class="note" style="text-align:center;margin-top:10px">Depois de abrir, adicione o app novo à tela de início e apague este.</p></div></section>`;
 }
 
 function go(path, replace = false) {
@@ -159,6 +160,7 @@ async function render() {
     if (me.needsTerms) return CL.termsGate(me, () => render());
     return renderClient(me);
   } catch (e) {
+    if (e.moved) return showMoved(e.moved);
     $app.innerHTML = `<div class="wrap"><div class="alert red">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Tentar de novo</button></div>`;
   }
 }
