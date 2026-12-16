@@ -628,7 +628,7 @@ function metaPlanosCard() {
 }
 
 const OWNER_MENU = [
-  ["Dia a dia", [["", "Agenda do dia"], ["tarefas", "📋 Tarefas a concluir"], ["ajuda", "❓ Dúvidas: como usar o painel"]]],
+  ["Dia a dia", [["", "Início"], ["agenda", "Agenda do dia"], ["tarefas", "📋 Tarefas a concluir"], ["ajuda", "❓ Dúvidas: como usar o painel"]]],
   ["Dinheiro", [["resumo", "Resumo do mês (faturamento e meta)"], ["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
@@ -636,7 +636,7 @@ const OWNER_MENU = [
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 // Recepção com painel: só vê o que o dono liberou (Agenda do dia, Dúvidas e Trocar meu código sempre)
-const ALWAYS = ["", "ajuda", "codigo", "tarefas"];
+const ALWAYS = ["", "agenda", "ajuda", "codigo", "tarefas"];
 const canSec = (k) => !ME?.user?.recep ? true : k === "logo" || k === "planodias" ? false : k === "resumo" ? ME.user.recepPerms?.lucro !== false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
 const ownerMenu = () => OWNER_MENU.map(([g, items]) => [g, items.filter(([k]) => canSec(k))]).filter(([, items]) => items.length);
 
@@ -664,10 +664,11 @@ async function renderOwner(me) {
   if (!canSec(sec)) { el.innerHTML = `<div class="empty">O dono não liberou esta tela para a recepção.</div>`; return; }
   try {
     if (sec === "") {
-      el.innerHTML = `<div id="dash"></div><div id="agw"></div>`;
-      DD.ownerDash(el.querySelector("#dash"));
-      return await AG.ownerAgenda(el.querySelector("#agw"), ownerAlerts());
+      el.innerHTML = `${ownerAlerts()}<div id="dash"></div>
+        <a class="btn block" style="margin-top:14px" href="/painel/agenda" data-go>Abrir a agenda do dia</a>`;
+      return await DD.ownerDash(el.querySelector("#dash"));
     }
+    if (sec === "agenda") return await AG.ownerAgenda(el);
     if (sec === "equipe") return await AG.ownerTeam(el);
     if (sec === "permissoes") return await AG.ownerPerms(el);
     if (sec === "vender") return await BB.sellPage(el, { user: ME.user });
