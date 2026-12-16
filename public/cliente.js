@@ -91,7 +91,7 @@ async function renderBook(me, shell) {
         <button type="button" class="chip ${B.barberId === "any" ? "" : "off"}" data-b="any">Qualquer um</button>
         ${info.barbers.map((b) => `<button type="button" class="chip ${B.barberId === b.id ? "" : "off"}" data-b="${b.id}">${U.esc(b.short)}</button>`).join("")}</div></div>
       <div class="step"><div class="step-h">3. Dia</div><div class="days">${days.map((d) => {
-        const closed = !info.shop[wd(d)];
+        const closed = !info.shop[wd(d)] || (info.closedDays || {})[d] !== undefined;
         return `<button type="button" class="day ${B.date === d ? "on" : ""}" data-d="${d}" ${closed ? "disabled" : ""}><small>${d === info.today ? "Hoje" : WD3[wd(d)]}</small><b>${+d.slice(8)}</b><small>${closed ? "fechado" : MES[+d.slice(5, 7) - 1]}</small></button>`;
       }).join("")}</div></div>
       <div class="step"><div class="step-h">4. Horário</div><div id="slots" class="slots">${!B.services.length ? `<span class="note">Escolha o serviço.</span>` : !B.date ? `<span class="note">Escolha o dia.</span>` : `<span class="note">Carregando…</span>`}</div></div>

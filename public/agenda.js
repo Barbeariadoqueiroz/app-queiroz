@@ -262,7 +262,7 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
       cq.parentElement.hidden = true; cres.innerHTML = ""; cbtns.hidden = true;
       csel.innerHTML = `<div class="picked"><div><b>${U.esc(st.client.name)}</b><small>${st.client.walkin ? "Sem cadastro · não entra em ficha nem pontos" : `${U.esc(st.client.planName)} · ${U.esc(st.client.phoneLabel)}`}</small></div><button type="button" class="btn small ghost" id="cx">Trocar</button></div>`;
       csel.querySelector("#cx").onclick = () => { st.client = null; cq.parentElement.hidden = false; cbtns.hidden = false; csel.innerHTML = ""; cq.focus(); };
-      if (st.client.plan && st.client.plan !== "nenhum") f.payment.value = "plano";
+      if (st.client.plan && st.client.plan !== "nenhum" && st.payFor !== st.client.id) { f.payment.value = "plano"; st.payFor = st.client.id; }
     }
     sh.querySelector("#trocoL").hidden = f.payment.value !== "dinheiro";
   };
@@ -279,7 +279,7 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
         cres.innerHTML = (clients.length ? `<span class="note">Toque no cliente, ou use os botões acima para quem não tem cadastro.</span>` : `<span class="note">Nenhum cliente com esse nome.</span>`) + clients.map((c) => `<button type="button" class="pick" data-c="${c.id}"><b>${U.esc(c.name)}</b><small>${U.esc(c.planName)} · ${U.esc(c.phoneLabel)}</small></button>`).join("")
           + (can("semCadastro") ? `<button type="button" class="pick new" id="cwk">Atender “${U.esc(term)}” sem cadastro</button>` : "")
           + (can("cadastrar") ? `<button type="button" class="pick new" id="cnew">+ Cadastrar “${U.esc(term)}” como cliente novo</button>` : "");
-        cres.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { st.client = clients.find((c) => c.id === b.dataset.c); drawClient(); }));
+        cres.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { st.client = clients.find((c) => c.id === b.dataset.c); drawClient(); summary(); }));
         const cn = cres.querySelector("#cnew"); if (cn) cn.onclick = () => newClientInline(term);
         const ck = cres.querySelector("#cwk"); if (ck) ck.onclick = () => walkinInline(term);
       } catch (e) { cres.innerHTML = ""; U.toast(e.message); }
@@ -317,15 +317,31 @@ async function bookSheet(pre, redraw, { ownerMode, done = false }) {
   const cw0 = cbtns.querySelector("#cwalk"); if (cw0) cw0.onclick = () => walkinInline(cq.value.trim());
 
   const selected = () => [...f.querySelectorAll("[name=svc]:checked")].map((i) => i.value);
-  const summary = () => {
+  let qSeq = 0;
+  const summary = async () => {
     const ids = selected(); const list = ids.map((id) => info.services.find((s) => s.id === id));
-    const dur = list.reduce((a, s) => a + s.dur, 0), price = list.reduce((a, s) => a + s.price, 0);
+    const dur = list.reduce((a, s) => a + s.dur, 0);
     const chosen = f.custom.value || st.start;
-    const pp = st.client && (U.plans() || []).find((p) => p.id === st.client.plan);
-    const wd = f.date.value ? new Date(f.date.value + "T12:00:00Z").getUTCDay() : null;
-    const dayOff = pp?.days && wd !== null && !pp.days.includes(wd);
-    const warn = dayOff ? `<div class="alert" style="margin:6px 0 0">O plano de ${U.esc(st.client.name.split(" ")[0])} (${U.esc(pp.name.replace("Plano ", ""))}) não vale neste dia. O corte sai como avulso${f.payment.value === "plano" ? ": escolha outra forma de pagamento" : ""}.</div>` : "";
-    sh.querySelector("#sum").innerHTML = warn + (ids.length ? `${list.length > 1 ? `${list.length} serviços · ` : ""}${dur} min${chosen ? ` · ${chosen} às ${toHHMM(toMin(chosen) + dur)}` : ""} · ${f.payment.value === "plano" ? "pelo plano" : U.brl(price)}` : "");
+    const box = sh.querySelector("#sum");
+    if (!ids.length) { box.innerHTML = ""; return; }
+    const head = `${list.length > 1 ? `${list.length} serviços · ` : ""}${dur} min${chosen ? ` · ${chosen} às ${toHHMM(toMin(chosen) + dur)}` : ""}`;
+    // preço pela mesma regra do app do cliente: o plano cobre só o que cobre, o resto é cobrado
+    let qt = null;
+    if (st.client?.id && f.date.value) {
+      const my = ++qSeq;
+      try { qt = await U.api("GET", `/agenda/quote?date=${f.date.value}&clientId=${encodeURIComponent(st.client.id)}&services=${ids.join(",")}`); } catch { qt = null; }
+      if (my !== qSeq) return;
+    }
+    const total = qt ? qt.total : list.reduce((a, s) => a + s.price, 0);
+    const hasPlan = st.client && st.client.plan && st.client.plan !== "nenhum";
+    if (qt && hasPlan) {
+      if (qt.usesPlan && qt.total === 0) f.payment.value = "plano";
+      else if (qt.total > 0 && f.payment.value === "plano") f.payment.value = "dinheiro";
+      sh.querySelector("#trocoL").hidden = f.payment.value !== "dinheiro";
+    }
+    const lines = qt && qt.items.length > 1 ? `<div class="note" style="margin-top:4px">${qt.items.map((i) => `${U.esc(i.name)}: ${i.covered ? "pelo plano" : U.brl(i.price)}`).join(" · ")}</div>` : "";
+    const warn = qt?.note ? `<div class="alert" style="margin:6px 0 0">${U.esc(qt.note)}</div>` : "";
+    box.innerHTML = warn + `${head} · <b>${qt && qt.usesPlan && total === 0 ? "pelo plano" : `cobrar ${U.brl(total)}${qt?.usesPlan ? " (o resto é pelo plano)" : ""}`}</b>` + lines;
   };
   const loadSlots = async () => {
     const ids = selected(); const box = sh.querySelector("#slots");
@@ -736,6 +752,13 @@ async function ownerShop(el) {
   el.innerHTML = `<h2 class="page-h">Horário e regras da agenda</h2>
     <p class="note" style="margin-top:0">É o limite geral. O horário de cada barbeiro fica em Equipe.</p>
     <div class="card" id="shop">${hoursEditor(cfg.shop, { withBreak: false, shopMode: true })}</div>
+    <h3 style="margin:18px 0 8px">Feriados e dias fechados</h3>
+    <div class="card form" id="closed">
+      <p class="note" style="margin:0">A barbearia fica fechada o dia inteiro para todos os barbeiros: o cliente vê "fechado" e não marca. A equipe ainda consegue encaixar, se precisar.</p>
+      <div id="cdlist"></div>
+      <div class="row" style="gap:8px;align-items:flex-end"><label style="flex:1">Dia<input id="cdd" type="date"></label><label style="flex:1">Motivo (opcional)<input id="cdw" maxlength="40" placeholder="Ex.: Natal"></label></div>
+      <button type="button" class="btn ghost block" id="cdadd">+ Fechar este dia</button>
+    </div>
     <h3 style="margin:18px 0 8px">Regras da agenda</h3>
     <div class="card form" id="rules">
       <label>Horários aparecem de quanto em quanto tempo<select name="slotMin">${[10, 15, 20, 30, 45, 60].map((n) => `<option value="${n}" ${cfg.slotMin === n ? "selected" : ""}>${n} minutos</option>`).join("")}</select></label>
@@ -760,13 +783,27 @@ async function ownerShop(el) {
     <button class="btn block" id="save">Salvar</button>`;
   const shop = el.querySelector("#shop"), rules = el.querySelector("#rules");
   bindHours(shop);
+  const closed = { ...(cfg.closedDays || {}) };
+  const WDN = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const drawClosed = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const ds = Object.keys(closed).filter((d) => d >= today).sort();
+    el.querySelector("#cdlist").innerHTML = ds.length ? ds.map((d) => `<div class="row" style="justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span><b>${d.split("-").reverse().join("/")}</b> (${WDN[new Date(d + "T12:00:00Z").getUTCDay()]})${closed[d] ? ` · ${U.esc(closed[d])}` : ""}</span><button type="button" class="btn small ghost" data-cdx="${d}">Abrir de novo</button></div>`).join("") : `<p class="note" style="margin:6px 0">Nenhum dia fechado.</p>`;
+    el.querySelectorAll("[data-cdx]").forEach((b) => (b.onclick = () => { delete closed[b.dataset.cdx]; drawClosed(); U.toast("Toque em Salvar para valer."); }));
+  };
+  drawClosed();
+  el.querySelector("#cdadd").onclick = () => {
+    const d = el.querySelector("#cdd").value; if (!d) return U.toast("Escolha o dia.");
+    closed[d] = el.querySelector("#cdw").value.trim(); el.querySelector("#cdd").value = ""; el.querySelector("#cdw").value = ""; drawClosed(); U.toast("Toque em Salvar para valer.");
+  };
   el.querySelector("#save").onclick = async () => {
     const q = (n) => rules.querySelector(`[name=${n}]`);
     try {
       const pq = (n) => el.querySelector(`#pay [name=${n}]`);
-      await U.api("PUT", "/admin/agenda-settings", { shop: readHours(shop), slotMin: q("slotMin").value, bookAheadDays: q("bookAheadDays").value, openFrom: q("openFrom").value, cancelHours: q("cancelHours").value, barberEditsHours: q("barberEditsHours").checked,
+      const saved = await U.api("PUT", "/admin/agenda-settings", { closedDays: closed, shop: readHours(shop), slotMin: q("slotMin").value, bookAheadDays: q("bookAheadDays").value, openFrom: q("openFrom").value, cancelHours: q("cancelHours").value, barberEditsHours: q("barberEditsHours").checked,
         noShowSpendsWeek: q("noShowSpendsWeek").checked, firstCut: { on: q("fcOn").checked, price: Math.round((Number(String(q("fcPrice").value).replace(/\./g, "").replace(",", ".")) || 0) * 100) }, payOptions: { pix: pq("pix").checked, cartao: pq("cartao").checked, dinheiro: pq("dinheiro").checked }, holdMinutes: pq("holdMinutes").value, allowRefund: pq("allowRefund").checked, cancelText: pq("cancelText").value });
-      U.toast("Salvo.");
+      if ((saved.onClosed || []).length) { const x = U.openSheet("Tem cliente marcado em dia fechado", `<p class="note">Avise e remarque pelo WhatsApp. Os horários continuam na agenda até você cancelar.</p>${saved.onClosed.map((a) => `<div>${a.date.split("-").reverse().join("/")} ${U.esc(a.start)} · <b>${U.esc(a.clientName)}</b> com ${U.esc(a.barberName)}</div>`).join("")}<button class="btn block" style="margin-top:12px" id="okc">Entendi</button>`); x.querySelector("#okc").onclick = () => U.closeSheet(); }
+      else U.toast("Salvo.");
     } catch (e) { U.toast(e.message); }
   };
 }

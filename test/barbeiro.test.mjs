@@ -85,8 +85,9 @@ test("barbeiro: comissão, vendas, transferência, trocar serviço, acerto", asy
   r = await dono("POST", `/staff/change-services/2027-01-09/${ap.id}`, { services: ["corte", "barba"] });
   assert.equal(r.data.appt.price, 6500); assert.equal(r.data.appt.end, "10:15");
   // PIX ATRASADO aparece para a equipe: Carlos não pagou janeiro (dia 9 a 11)
-  dono.hoje = "2027-01-09";
-  await dono("POST", "/agenda/appts", { date: "2027-01-09", start: "15:00", clientId: carlos.id, services: ["corte"], payment: "plano" });
-  r = await dono("GET", "/agenda/day?date=2027-01-09");
+  // (semana nova: o corte de 04/01 já gastou o plano da semana de 03 a 09/01)
+  dono.hoje = "2027-01-10";
+  await dono("POST", "/agenda/appts", { date: "2027-01-11", start: "15:00", clientId: carlos.id, services: ["corte"], payment: "plano" });
+  r = await dono("GET", "/agenda/day?date=2027-01-11");
   assert.equal(r.data.appts.find((a) => a.clientId === carlos.id).planFlag, "atrasado");
 });
