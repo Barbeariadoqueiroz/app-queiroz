@@ -571,11 +571,13 @@ async function ownerDash(box) {
       sq(m(r.extras.v), `Extras · ${pl(r.extras.n, "serviço")}`, "/painel/atendimentos"),
       sq(m(r.produtos.v), `Produtos · ${r.produtos.n} vendido${r.produtos.n === 1 ? "" : "s"}`, "/painel/vendas"),
       sq(m(r.geladeira.v), `Geladeira · ${r.geladeira.n} vendida${r.geladeira.n === 1 ? "" : "s"}`, "/painel/vendas"),
+      sq(r.sobra !== undefined ? (r.cortesia.v ? `− ${m(r.cortesia.v)}` : m(0)) : r.cortesia.n, r.sobra !== undefined ? `Cortesia da casa · ${pl(r.cortesia.n, "corte")} (comissão paga pela casa)` : "cortes de cortesia da casa", "/painel/clientes?f=cortesia"),
       ...(r.sobra !== undefined ? [sq(r.comissoes ? `− ${m(r.comissoes)}` : m(0), "Comissões da equipe", "/painel/pagar"), sq(m(r.sobra), "Sobra depois das comissões", "", true)] : [sq(r.marcados, "ainda marcados", "#agenda")]),
     ] : [
       sq(r.plano.n, "cortes do plano feitos", "/painel/atendimentos"), sq(r.avulso.n, "avulsos feitos", "/painel/atendimentos"),
       sq(r.extras.n, "serviços extras", "/painel/atendimentos"), sq(r.produtos.n, "produtos vendidos", "/painel/vendas"),
       sq(r.geladeira.n, "bebidas da geladeira", "/painel/vendas"), sq(r.mensalidades.n, "mensalidades pagas", "/painel/clientes"),
+      sq(r.cortesia.n, "cortes de cortesia da casa", "/painel/clientes?f=cortesia"),
       sq(r.marcados, "ainda marcados", "#agenda"),
     ];
     box.innerHTML = `<div class="card" style="margin-bottom:14px">

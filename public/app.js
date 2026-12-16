@@ -4,7 +4,7 @@ import { initAgenda } from "/agenda.js?v=29";
 import { initCliente } from "/cliente.js?v=24";
 import { initDonoExtras } from "/dono-extras.js?v=19";
 import { initBarbeiro } from "/barbeiro.js?v=16";
-import { initDonoDinheiro } from "/dono-dinheiro.js?v=22";
+import { initDonoDinheiro } from "/dono-dinheiro.js?v=23";
 import { initDonoAvisos } from "/dono-avisos.js?v=9";
 import { initHistorico } from "/historico.js?v=2";
 
@@ -623,6 +623,7 @@ const FILTERS = {
   usa_app: (c) => c.active && c.hasPin,
   sem_app: (c) => c.active && !c.hasPin,
   avisos: (c) => c.active && c.pushOn,
+  cortesia: (c) => c.active && c.courtesy && c.plan !== "nenhum",
 };
 
 function fmtSeen(iso) {
@@ -672,7 +673,11 @@ async function renderOwner(me) {
   if (me) OWNER.me = me.user;
   await loadOwner();
   const sec = ownerSection();
-  if (sec === "clientes" && canSec("clientes")) return drawOwner();
+  if (sec === "clientes" && canSec("clientes")) {
+    const f = new URLSearchParams(location.search).get("f");
+    if (f && FILTERS[f]) { OWNER.filter = f; history.replaceState({}, "", location.pathname); }
+    return drawOwner();
+  }
   $app.innerHTML = ownerShell(`<div class="loading" style="padding:20vh 0">Carregando…</div>`);
   const el = document.getElementById("om");
   if (!canSec(sec)) { el.innerHTML = `<div class="empty">O dono não liberou esta tela para a recepção.</div>`; return; }
@@ -825,6 +830,7 @@ function drawOwner() {
       Filtro: <button class="chip ${OWNER.filter === "todos" ? "" : "off"}" data-filter="todos">Todos os clientes (${s.clientes})</button>
       <button class="chip ${OWNER.filter === "assinantes" ? "" : "off"}" data-filter="assinantes">Com plano (${s.assinantes})</button>
       <button class="chip ${OWNER.filter === "sem_plano" ? "" : "off"}" data-filter="sem_plano">Sem plano (${s.sem_plano})</button>
+      <button class="chip ${OWNER.filter === "cortesia" ? "" : "off"}" data-filter="cortesia">Cortesia da casa (${d.clients.filter(FILTERS.cortesia).length})</button>
       <button class="chip ${OWNER.filter === "pix" ? "" : "off"}" data-filter="pix">Pix (${s.pix})</button>
       <button class="chip ${OWNER.filter === "cartao" ? "" : "off"}" data-filter="cartao">Cartão (${s.cartao})</button>
       <button class="chip ${OWNER.filter === "inativo" ? "" : "off"}" data-filter="inativo">Inativos (${s.inativo})</button>
