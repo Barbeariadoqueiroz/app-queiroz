@@ -66,8 +66,20 @@ async function api(method, path, body) {
   });
   let data = {};
   try { data = await res.json(); } catch {}
+  if (res.status === 410 && data.moved) showMoved(data.moved);
   if (!res.ok) { const e = new Error(data.error || "Algo deu errado. Tente de novo."); e.status = res.status; throw e; }
   return data;
+}
+
+// Prévia fechada depois de publicar: manda todo mundo para o app novo
+function showMoved(url) {
+  const safe = /^https:\/\//.test(url) ? url : "/";
+  document.getElementById("sheet-root").innerHTML = "";
+  document.getElementById("app").innerHTML = `<section class="center" style="min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;text-align:center">
+    <img src="/img/logo.png" alt="" style="width:120px;filter:var(--logo-filter,none)"><h1 style="margin:0">O app mudou de endereço</h1>
+    <p class="sub" style="max-width:340px">Esta era a versão de teste. Agora a Barbearia do Queiroz está no app novo: entre com o mesmo celular e o mesmo código. Seus pontos e seu plano já estão lá.</p>
+    <a class="btn block" style="max-width:340px" href="${esc(safe)}">Abrir o app novo</a>
+    <p class="note" style="max-width:340px">Depois de abrir, adicione o app novo à tela de início e apague este.</p></section>`;
 }
 
 function go(path, replace = false) {
@@ -1148,7 +1160,7 @@ function messagesSheet() {
 // ---------- início ----------
 (async function start() {
   try { CONFIG = { ...CONFIG, ...(await api("GET", "/config")) }; } catch {}
-  if (CONFIG.preview) document.body.insertAdjacentHTML("afterbegin", `<div class="preview-bar">PRÉVIA DE TESTE · dados separados dos reais</div>`);
+  if (CONFIG.preview) document.body.insertAdjacentHTML("afterbegin", `<div class="preview-bar">${CONFIG.moved ? "PRÉVIA FECHADA · só consulta · o app novo é o oficial" : "PRÉVIA DE TESTE · dados separados dos reais"}</div>`);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   render();
 })();

@@ -272,6 +272,7 @@ async function ownerMigrate(el) {
       ${r.preview ? "" : `<div class="card"><div class="label">1º passo: configurações e equipe</div><p class="note" style="margin:4px 0 8px">Traz da prévia os serviços, preços e durações, horários, produtos e categorias, custos, comissão e metas, mensagens, termos, dúvidas, pontos, presente e as fotos. Também traz os barbeiros e a recepção (sem código: mande o link de acesso para cada um em Equipe).</p><button class="btn block ghost" id="cfg">Trazer configurações e equipe</button></div>`}
       ${!r.preview && keep.some((c) => !c.done) ? `<div class="label" style="margin:12px 0 6px">2º passo: clientes</div><button class="btn block" id="go">Trazer agora</button>` : ""}
       ${r.preview ? "" : `<div class="card" style="margin-top:12px"><div class="label">3º passo: horários já marcados</div><p class="note" style="margin:4px 0 8px">Depois dos clientes: traz os horários marcados na prévia de hoje em diante. Pagamento feito na prévia era de teste, então chega como "cobrar na barbearia". Se você atende, ligue antes "Eu também atendo" em Equipe. Pode tocar de novo sem duplicar.</p><button class="btn ghost block" id="hor">Trazer horários marcados</button><div id="horr"></div></div>`}
+      ${r.preview ? "" : `<div class="card" style="margin-top:12px"><div class="label">4º passo: fechar a prévia</div><p class="note" style="margin:4px 0 8px">Depois de trazer tudo: a prévia para de aceitar agendamento e pagamento, e quem abrir o app antigo vê "O app mudou de endereço" com o botão para o app novo. Você ainda consegue entrar na prévia para consultar.</p><button class="btn ghost block" id="fpv">Carregando…</button></div>`}
       <div class="list">${r.clients.map((c) => `<div class="row" style="padding:10px 14px;align-items:center"><span><b>${U.esc(c.name)}</b><br><small>${c.phone ? `•••• ${c.phone.slice(-4)}` : "sem celular (não dá para levar)"} · ${c.points.toLocaleString("pt-BR")} pontos${c.done ? " · ✓ já trazido" : ""}</small></span>
         ${r.preview ? `<label class="check" style="margin:0"><input type="checkbox" data-m="${c.id}" ${c.skip ? "" : "checked"}> Levar</label>` : `<small>${c.skip ? "teste" : c.done ? "" : "vai"}</small>`}</div>`).join("") || `<div class="empty">Nenhum cliente na fase de teste.</div>`}</div>`;
     el.querySelectorAll("[data-m]").forEach((x) => (x.onchange = async () => { try { await U.api("POST", "/admin/migrar/marcar", { id: x.dataset.m, levar: x.checked }); draw(); } catch (e) { U.toast(e.message); } }));
@@ -291,6 +292,19 @@ async function ownerMigrate(el) {
         el.querySelector("#horr").innerHTML = `<p class="note">${x.horarios} horários trazidos${x.jaTinha ? `, ${x.jaTinha} já estavam aqui` : ""}.${x.semCliente ? ` ${x.semCliente} ficaram de fora porque o cliente ainda não foi trazido (faça o 2º passo e toque de novo).` : ""}${x.semBarbeiro ? ` ${x.semBarbeiro} ficaram de fora porque o barbeiro ainda não está na agenda daqui (ligue "Eu também atendo" ou traga a equipe e toque de novo).` : ""}</p>${(x.conflitos || []).length ? `<div class="alert red">Horário em cima de outro: ${x.conflitos.map((c) => `${c.date.split("-").reverse().join("/")} ${U.esc(c.start)} ${U.esc(c.clientName)} (com ${U.esc(c.com)})`).join("; ")}. Remarque na agenda.</div>` : ""}`;
       } catch (e) { hor.disabled = false; hor.textContent = "Tentar de novo"; U.toast(e.message); }
     };
+    const fpv = el.querySelector("#fpv");
+    if (fpv) {
+      let closed = false;
+      const lbl = () => (fpv.textContent = closed ? "✓ Prévia fechada · tocar para reabrir" : "Fechar a prévia");
+      U.api("GET", "/admin/migrar/previa").then((x) => { closed = x.closed; lbl(); }).catch(() => lbl());
+      fpv.onclick = async () => {
+        if (fpv.dataset.c !== "1") { fpv.dataset.c = "1"; fpv.textContent = closed ? "Toque de novo para reabrir a prévia" : "Toque de novo para fechar a prévia"; return; }
+        fpv.dataset.c = ""; fpv.disabled = true;
+        try { const x = await U.api("POST", "/admin/migrar/fechar-previa", { reabrir: closed }); closed = x.closed; U.toast(closed ? "Prévia fechada." : "Prévia aberta de novo."); }
+        catch (e) { U.toast(e.message); }
+        fpv.disabled = false; lbl();
+      };
+    }
     const go = el.querySelector("#go");
     if (go) go.onclick = async () => {
       if (go.dataset.c !== "1") { go.dataset.c = "1"; go.textContent = "Toque de novo para confirmar"; return; }
