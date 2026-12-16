@@ -536,7 +536,7 @@ function renderClient(me) {
     ${s.warn ? `<div class="alert ${red ? "red" : ""}">${esc(s.warn)}</div>` : ""}
     <div class="card">
       <div class="plan-head"><div><div class="label">Seu plano</div><h2 style="margin-top:4px">${esc(u.planName)}</h2></div>${chip(s.state)}</div>
-      <div class="price">${brl(u.price)} <small>/ mês</small></div>
+      <div class="price">${u.courtesy ? "Cortesia da casa" : `${brl(u.price)} <small>/ mês</small>`}</div>
       ${(() => { const pp = CONFIG.plans.find((p) => p.id === u.plan); return pp?.promo ? `<p class="note" style="margin:0">Seu plano vale ${esc(daysTxt(pp.days))}. Em outro dia, o corte sai pelo preço avulso.</p>` : ""; })()}
       ${me.planUsage ? (() => { const pu = me.planUsage;
         if (pu.per === "mes") return `<div class="row"><span>Cortes deste mês do plano</span><b>${Math.min(pu.used, pu.n)} de ${pu.n} usado${pu.n === 1 ? "" : "s"}</b></div>${pu.used < pu.n && pu.weekUsed ? `<p class="note" style="margin:0">O desta semana já foi usado. O próximo pelo plano é na semana que vem.</p>` : ""}`;
@@ -843,7 +843,7 @@ function drawOwner() {
     <div class="list">
       ${list.length ? list.map((c) => `
         <div class="item" data-id="${c.id}" role="button" tabindex="0">
-          <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${c.payerName ? `pago junto com ${esc(c.payerName.split(" ")[0])}` : METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? ` · usa o app${c.pushOn ? " 🔔" : ""}${c.lastSeen ? ` (visto ${fmtSeen(c.lastSeen)})` : ""}` : " · ainda não entrou no app"}</small></div>
+          <div class="who"><b>${esc(c.name)}</b><small>${esc(c.phoneLabel)} · ${esc(c.planName)}${c.plan !== "nenhum" ? ` · ${c.courtesy ? "cortesia da casa" : c.payerName ? `pago junto com ${esc(c.payerName.split(" ")[0])}` : METHOD[c.method]}` : ""}${c.customPrice ? ` · ${brl(c.price)}` : ""}${c.hasPin ? ` · usa o app${c.pushOn ? " 🔔" : ""}${c.lastSeen ? ` (visto ${fmtSeen(c.lastSeen)})` : ""}` : " · ainda não entrou no app"}</small></div>
           ${OWNER.filter === "cobrar" && c.phone ? `<a class="btn small ghost" target="_blank" rel="noopener" data-stop href="${wa(c.phone, reminderText(c))}">Lembrar</a>` : ""}
           ${chip(c.status.state)}
         </div>`).join("") : `<div class="empty">${d.clients.length ? "Ninguém neste filtro." : "Nenhum assinante ainda. Comece por “Importar lista” ou “+ Novo assinante”."}</div>`}
@@ -936,6 +936,7 @@ function clientSheet(c) {
         </div>
         <p class="note" id="cutsinfo" style="margin:6px 0 0"></p>
       </div>
+      ${c ? `<label class="check"><input type="checkbox" name="courtesy" ${c.courtesy ? "checked" : ""}> Cortesia da casa <span class="hint">o cliente não paga nada; o barbeiro recebe a comissão pelo valor normal do plano</span></label>` : ""}
       ${c ? `<label>Plano pago junto com <span class="hint">outro cliente paga este plano na cobrança dele</span><select name="payerId"><option value="">Ninguém (ele mesmo paga)</option>${OWNER.data.clients.filter((x) => x.id !== c.id && x.active !== false && x.plan && x.plan !== "nenhum" && !x.payerId).map((x) => `<option value="${x.id}" ${c.payerId === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
       <label>Observações<input name="notes" value="${esc(c?.notes || "")}" maxlength="300"></label>
       </div></details>
@@ -988,6 +989,7 @@ function clientSheet(c) {
     const body = { name: cf.name.value, phone: cf.phone.value || undefined, plan: cf.plan.value, method: cf.method.value, price: cf.price.value || null, startCycle: cf.startCycle.value, notes: cf.notes.value, sex: cf.sex.value, nameIncomplete: cf.nameInc.checked };
     body.planCuts = cf.cutsMode.value === "x" ? { n: parseInt(cf.cutsN.value, 10), per: cf.cutsPer.value } : null;
     if (cf.payerId) body.payerId = cf.payerId.value || null;
+    if (cf.courtesy) body.courtesy = cf.courtesy.checked;
     if (c) body.active = !!cf.active.value;
     try {
       if (c) await api("PUT", `/admin/clients/${c.id}`, body);
