@@ -647,12 +647,12 @@ const OWNER_MENU = [
   ["Dinheiro", [["resumo", "Resumo do mês (faturamento e meta)"], ["pagar", "Pagar barbeiros e vales"], ["vender", "Registrar venda (bebida/produto)"], ["atendimentos", "Atendimentos (assinantes, avulsos, sem cadastro)"], ["vendas", "Vendas e estoque (geladeira)"], ["custos", "Custos de material e margem"], ["pedidos", "Pedidos da loja (app)"], ["cartoes", "Conferir cartões (InfinitePay)"], ["comissao", "Comissão por barbeiro"]]],
   ["Clientes", [["clientes", "Clientes e mensalidades"], ["avisos", "Avisos e cupons"], ["pessoas", "Aniversários, a receber e repetidos"], ["avaliacoes", "Avaliações"], ["pontos", "Pontos e resgates"], ["presente", "Presente para amigo"], ["desafio", "Desafio do mês"]]],
   ["Equipe", [["equipe", "Barbeiros e horários"], ["permissoes", "Permissões do barbeiro"], ["avisos-equipe", "Avisos para a equipe"]]],
-  ["Ajustes", [["servicos", "Serviços e preços"], ["planodias", "Plano de dias (cliente novo)"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["logo", "Logo do app"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
+  ["Ajustes", [["servicos", "Serviços e preços"], ["planodias", "Plano de dias (cliente novo)"], ["produtos", "Produtos e estoque"], ["metas", "Comissão e metas"], ["horario", "Horário e regras da agenda"], ["mensagens", "Mensagens"], ["duvidas", "Dúvidas (perguntas frequentes)"], ["codigo", "Trocar meu código"], ["seguranca", "Segurança e backup"], ["logo", "Logo do app"], ["termos", "Termos e privacidade"], ["migrar", "Levar clientes e pontos da fase de teste"]]],
 ];
 const ownerSection = () => location.pathname.split("/")[2] || "";
 // Recepção com painel: só vê o que o dono liberou (Agenda do dia, Dúvidas e Trocar meu código sempre)
 const ALWAYS = ["", "agenda", "ajuda", "codigo", "tarefas"];
-const canSec = (k) => !ME?.user?.recep ? true : k === "logo" || k === "planodias" ? false : k === "resumo" ? ME.user.recepPerms?.lucro !== false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
+const canSec = (k) => !ME?.user?.recep ? true : k === "logo" || k === "planodias" || k === "seguranca" ? false : k === "resumo" ? ME.user.recepPerms?.lucro !== false : ALWAYS.includes(k) || ME.user.recepPerms?.[k] !== false;
 const ownerMenu = () => OWNER_MENU.map(([g, items]) => [g, items.filter(([k]) => canSec(k))]).filter(([, items]) => items.length);
 
 function ownerShell(inner) {
@@ -707,6 +707,7 @@ async function renderOwner(me) {
     if (sec === "termos") return await DX.ownerTerms(el);
     if (sec === "logo") return await DX.ownerLogo(el, () => location.reload());
     if (sec === "planodias") return await ownerPlanDays(el);
+    if (sec === "seguranca") return ownerSecurity(el);
     if (sec === "pagar") return await DD.ownerPayouts(el);
     if (sec === "vendas") return await DD.ownerSales(el);
     if (sec === "atendimentos") return await DD.ownerVisits(el);
@@ -776,6 +777,45 @@ async function sendReset(id, role) {
   const w = window.open("", "_blank");
   try { const r = await api("POST", role === "barbeiro" ? `/admin/team/${id}/access` : `/admin/clients/${id}/access`); if (role === "barbeiro") await api("DELETE", `/admin/reset-requests/${id}`).catch(() => {}); if (w) w.location = r.whatsapp; else location.href = r.whatsapp; await renderOwner(); }
   catch (err) { if (w) w.close(); toast(err.message); }
+}
+
+// ---------- segurança e backup (só o dono) ----------
+function ownerSecurity(el) {
+  const lb = OWNER.data.lastBackup;
+  const late = lb && Date.now() - Date.parse(lb.at) > 2 * 864e5;
+  const status = lb ? `Última cópia: <b>${esc(new Date(lb.at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }))}</b> (${lb.count} registros).${late ? " Já passou mais de 2 dias: baixe uma cópia agora e peça ajuda técnica." : ""}`
+    : CONFIG.preview ? "Nesta versão de teste a cópia automática não roda. No app publicado, ela roda todo dia por volta das 3h." : "A primeira cópia automática ainda não rodou. Ela roda todo dia por volta das 3h.";
+  el.innerHTML = `<h2 class="page-h">Segurança e backup</h2>
+    <div class="alert ${late ? "red" : lb ? "green" : ""}">${status}</div>
+    <div class="card"><div class="label">Cópia automática</div>
+      <p class="note" style="margin:6px 0 0">O app guarda uma cópia por dia, dos últimos 30 dias: clientes, agenda, pagamentos, comissões, pontos, vendas e ajustes. As fotos não entram.</p></div>
+    <div class="card"><div class="label">Baixar uma cópia</div>
+      <p class="note" style="margin:6px 0 12px">Faça isso de vez em quando e guarde fora da Netlify, por exemplo no iCloud ou no Google Drive. O arquivo tem dados dos seus clientes: não mande para ninguém.</p>
+      <button class="btn block" id="bk" type="button">Preparar cópia</button></div>
+    <div class="card"><div class="label">Seu acesso</div>
+      <p class="note" style="margin:6px 0 0">Seus códigos de recuperação: ${OWNER.data.recoveryLeft ?? 0} restantes · <a href="#" id="newrc">gerar novos</a></p>
+      <p class="note"><a href="/painel/codigo" data-go>Trocar meu código</a></p></div>`;
+  bindNewRecovery(el);
+  const btn = el.querySelector("#bk");
+  let file = null;
+  btn.onclick = async () => {
+    // 2º toque: no celular abre "salvar/compartilhar" (o iPhone exige um toque depois do arquivo pronto)
+    if (file) {
+      if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== "AbortError") toast("Não deu para salvar. Tente de novo."); } return; }
+      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      return;
+    }
+    btn.disabled = true; btn.textContent = "Preparando…";
+    try {
+      const r = await fetch("/api/admin/backup", { credentials: "same-origin" });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Não deu para preparar a cópia.");
+      const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "")?.[1] || "backup-queiroz.json.gz";
+      file = new File([await r.blob()], name, { type: "application/gzip" });
+      btn.textContent = "Salvar arquivo";
+    } catch (e) { btn.textContent = "Preparar cópia"; toast(e.message); }
+    btn.disabled = false;
+  };
 }
 
 function bindNewRecovery(root) {
