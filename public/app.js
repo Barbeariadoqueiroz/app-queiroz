@@ -509,6 +509,7 @@ async function renderAccess(token) {
 function renderClient(me) {
   const { user: u, status: s, payments } = me;
   const tab = location.pathname.split("/")[2] || "";
+  const isCard = u.method === "cartao"; // usado também no Início de quem não tem plano
   const home = () => {
     if (s.state === "sem_plano") {
       const fi = me.fiado && (me.fiado.enabled || me.fiado.balance) ? `<div class="card"><div class="label">Minha conta na barbearia</div>
@@ -521,7 +522,6 @@ function renderClient(me) {
       <p class="note">Fale com a barbearia para entrar no clube.</p>
       <a class="btn ghost block" target="_blank" rel="noopener" href="${wa(CONFIG.whatsapp, "Olá! Quero saber mais sobre o clube de assinatura.")}">Quero assinar</a></div>`;
     }
-    const isCard = u.method === "cartao";
     const red = ["atrasado", "pausado"].includes(s.state);
     const deps = me.dependents || [];
     const payBtn = me.payTotal
