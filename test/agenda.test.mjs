@@ -33,6 +33,23 @@ test("horários livres respeitam expediente, intervalo e ocupados", () => {
   assert.deepEqual(s2, ["09:15"]);
 });
 
+test("sem intervalo: salva vazio e o horário do almoço abre para agendar", async () => {
+  _useMemoryStore();
+  const dono = client();
+  await dono("POST", "/access/setup-123", { name: "Dono Teste", phone: "21999990000", pin: "123456" });
+  let r = await dono("POST", "/admin/team", { name: "Barbeiro Teste", phone: "21988880000" });
+  const b = r.data.barber;
+  assert.equal(b.hours[3].breakStart, "13:00");
+  const hours = Object.fromEntries(Object.entries(b.hours).map(([d, h]) => [d, h && { ...h, breakStart: null, breakEnd: null }]));
+  r = await dono("PUT", `/admin/team/${b.id}`, { hours });
+  assert.equal(r.status, 200);
+  const saved = (await dono("GET", "/admin/team")).data.team.find((x) => x.id === b.id);
+  assert.equal(saved.hours[3].breakStart, null);
+  const livres = (barber) => freeSlots({ day: { appts: {}, blocks: {} }, barber, settings: defaultAgendaSettings(), date: "2026-12-09", dur: 30 }).map(toHHMM);
+  assert.ok(!livres(b).includes("13:00"));
+  assert.ok(livres(saved).includes("13:00"));
+});
+
 test("fluxo da agenda: dono, barbeiro, encaixe, conflito, bloqueio", async () => {
   _useMemoryStore();
   const dono = client();

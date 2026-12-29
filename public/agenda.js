@@ -416,24 +416,37 @@ function blockSheet(redraw, { ownerMode }) {
 
 // ---------- editor de horário semanal ----------
 function hoursEditor(hours, { withBreak = true, shopMode = false } = {}) {
-  return `<div class="hours">${[1, 2, 3, 4, 5, 6, 0].map((d) => {
+  return `${withBreak ? `<label class="check hbkall"><input type="checkbox" data-brkall> Fazer intervalo (todos os dias)</label>` : ""}<div class="hours">${[1, 2, 3, 4, 5, 6, 0].map((d) => {
     const h = hours?.[d];
     return `<div class="hrow" data-d="${d}">
       <label class="check hday"><input type="checkbox" data-on ${h ? "checked" : ""}> ${WD[d]}</label>
       <div class="htimes" ${h ? "" : "hidden"}>
         <input type="time" data-k="start" value="${h?.start || "09:00"}" step="900" aria-label="Entrada ${WD[d]}"> às
         <input type="time" data-k="end" value="${h?.end || "19:00"}" step="900" aria-label="Saída ${WD[d]}">
-        ${withBreak ? `<span class="hbreak">intervalo <input type="time" data-k="breakStart" value="${h?.breakStart || ""}" step="900" aria-label="Início do intervalo ${WD[d]}"> às <input type="time" data-k="breakEnd" value="${h?.breakEnd || ""}" step="900" aria-label="Fim do intervalo ${WD[d]}"></span>` : ""}
+        ${withBreak ? `<label class="check hbk"><input type="checkbox" data-brk ${h?.breakStart ? "checked" : ""} aria-label="Intervalo ${WD[d]}"> Intervalo</label>
+        <span class="hbreak" ${h?.breakStart ? "" : "hidden"}><input type="time" data-k="breakStart" value="${h?.breakStart || "13:00"}" step="900" aria-label="Início do intervalo ${WD[d]}"> às <input type="time" data-k="breakEnd" value="${h?.breakEnd || "14:00"}" step="900" aria-label="Fim do intervalo ${WD[d]}"></span>` : ""}
       </div>
       <span class="hoff" ${h ? "hidden" : ""}>${shopMode ? "Fechada" : "Folga"}</span>
     </div>`;
   }).join("")}</div>`;
 }
 function bindHours(root) {
+  // "Fazer intervalo" liga/desliga em todos os dias de trabalho; cada dia também tem o seu
+  const all = root.querySelector("[data-brkall]");
+  const syncAll = () => {
+    if (!all) return;
+    const days = [...root.querySelectorAll(".hrow")].filter((r) => r.querySelector("[data-on]").checked);
+    const n = days.filter((r) => r.querySelector("[data-brk]").checked).length;
+    all.checked = n > 0 && n === days.length; all.indeterminate = n > 0 && n < days.length; // traço = só em alguns dias
+  };
+  if (all) all.onchange = () => root.querySelectorAll(".hrow").forEach((r) => { r.querySelector("[data-brk]").checked = all.checked; r.querySelector(".hbreak").hidden = !all.checked; });
   root.querySelectorAll(".hrow").forEach((r) => {
     const on = r.querySelector("[data-on]");
-    on.onchange = () => { r.querySelector(".htimes").hidden = !on.checked; r.querySelector(".hoff").hidden = on.checked; };
+    on.onchange = () => { r.querySelector(".htimes").hidden = !on.checked; r.querySelector(".hoff").hidden = on.checked; syncAll(); };
+    const brk = r.querySelector("[data-brk]");
+    if (brk) brk.onchange = () => { r.querySelector(".hbreak").hidden = !brk.checked; syncAll(); };
   });
+  syncAll();
 }
 function readHours(root) {
   const out = {};
@@ -441,6 +454,8 @@ function readHours(root) {
     const d = r.dataset.d;
     if (!r.querySelector("[data-on]").checked) { out[d] = null; return; }
     const v = {}; r.querySelectorAll("[data-k]").forEach((i) => (v[i.dataset.k] = i.value || null));
+    const brk = r.querySelector("[data-brk]");
+    if (brk && !brk.checked) v.breakStart = v.breakEnd = null; // sem intervalo: atende direto
     out[d] = v;
   });
   return out;
