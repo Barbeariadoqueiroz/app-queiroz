@@ -264,6 +264,8 @@ fieldset.svc small { color: var(--muted); margin-left: auto; }
 .htimes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .htimes input { border: 1px solid var(--field-line); background: var(--surface); border-radius: 8px; padding: 6px 8px; color: var(--ink); }
 .hbreak { display: inline-flex; align-items: center; gap: 6px; }
+.htimes[hidden], .hbreak[hidden] { display: none; }
+.hbkall { margin: 4px 0 8px; }
 .hoff { color: var(--muted); font-size: 14px; }
 
 .with-tabs { padding-bottom: 160px; }
